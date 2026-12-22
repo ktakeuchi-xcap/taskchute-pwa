@@ -31,6 +31,20 @@ function fillStyle(variant: ProgressVariant, color: string): CSSProperties {
         background: `repeating-linear-gradient(90deg, ${color} 0 6px, transparent 6px 8px)`,
         backgroundSize: '16px 100%',
       };
+    case 'neon':
+      return { background: '#00e5ff' };
+    case 'ember':
+      return { background: 'linear-gradient(90deg, #ff3d00, #ff9100 70%, #ffd54f)' };
+    case 'shimmer':
+      return {
+        background: `linear-gradient(90deg, transparent 40%, #ffffffd0 50%, transparent 60%) 0 0 / 300% 100% no-repeat, ${color}`,
+      };
+    case 'sparkle':
+      return {
+        background: `radial-gradient(circle, #ffffff 0.8px, transparent 1.2px) 0 0 / 10px 2px repeat-x, ${color}`,
+      };
+    case 'heartbeat':
+      return { background: '#ff6b8b' };
     default:
       return { background: color };
   }
@@ -40,7 +54,9 @@ function fillStyle(variant: ProgressVariant, color: string): CSSProperties {
  * The 2px progress line under a running task. Most sessions get a plain
  * bar; now and then (decided once per session, see progressVariant.ts) it
  * plays dress-up — a flowing rainbow, candy stripes, a comet, a dot-eater
- * munching the remaining track, or an inchworm — without changing its
+ * munching the remaining track, an inchworm, a color-cycling neon, a
+ * flickering ember, a sweeping shimmer, twinkling sparkles or a double
+ * heartbeat pulse — without changing its
  * height or what its length means. Over the estimate it is always plain red.
  */
 export function ProgressStrip({ ratio, color, seed }: ProgressStripProps) {

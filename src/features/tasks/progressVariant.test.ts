@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FUN_ONE_IN, pickProgressVariant } from './progressVariant';
+import { FUN_ONE_IN, FUN_VARIANTS, pickProgressVariant } from './progressVariant';
 
 describe('pickProgressVariant', () => {
   it('is stable for the same seed', () => {
@@ -18,7 +18,8 @@ describe('pickProgressVariant', () => {
     const plainShare = (counts.get('plain') ?? 0) / n;
     expect(plainShare).toBeGreaterThan(1 - 1 / FUN_ONE_IN - 0.05);
     expect(plainShare).toBeLessThan(1 - 1 / FUN_ONE_IN + 0.05);
-    for (const v of ['rainbow', 'candy', 'comet', 'eater', 'inchworm']) {
+    expect(FUN_VARIANTS).toHaveLength(10);
+    for (const v of FUN_VARIANTS) {
       expect(counts.get(v) ?? 0).toBeGreaterThan(0);
     }
   });
