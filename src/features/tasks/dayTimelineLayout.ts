@@ -7,10 +7,17 @@ export interface PositionedTask {
   top: number;
   /** Block height, in px. */
   height: number;
-  /** 0-based column index within its overlap cluster. */
+  /** 0-based column within its side-by-side group. */
   column: number;
-  /** Number of columns the cluster this task belongs to is split into. */
+  /** Number of columns its side-by-side group uses. */
   totalColumns: number;
+  /** How many levels it is nested on top of earlier-starting events (0 = none). */
+  nestLevel: number;
+  /** Left edge / width as fractions of the space right of the nest indent. */
+  leftFrac: number;
+  widthFrac: number;
+  /** Paint order: later columns and deeper nests are drawn on top. */
+  stackOrder: number;
 }
 
 // A very short task would render as a sliver too thin to read — enforce a
@@ -18,18 +25,26 @@ export interface PositionedTask {
 const MIN_BLOCK_HEIGHT_PX = 18;
 
 /**
- * Lay out a day's tasks on a Google Calendar-style time axis: each task's
- * vertical position/height comes straight from its scheduled start/end time
- * (in JST minutes-since-midnight), and tasks whose time ranges overlap are
- * split into side-by-side columns instead of stacking on top of each other.
- *
- * Overlap handling only narrows tasks that actually share time with another
- * task — it groups tasks into overlap "clusters" via a single sweep (sorted
- * by start time, a new cluster starts whenever a task begins at or after
- * every task seen so far in the current cluster has ended), then assigns
- * columns greedily within each cluster. Back-to-back, non-overlapping tasks
- * (e.g. 10:00–11:00 then 11:00–12:00) land in different clusters and each
- * keep the full width, matching how calendar apps usually read.
+ * An event that starts at least this long after every event it overlaps is
+ * drawn on top of them (nested, slightly indented, full width) instead of
+ * squeezing in beside them — the earlier event's title stays readable above
+ * it. Events starting closer together than this sit side by side.
+ */
+export const NEST_MIN_START_GAP_MINUTES = 30;
+
+/** Side-by-side events overlap each other: each is this many columns wide (but never past the right edge). */
+const SIDE_BY_SIDE_WIDTH_COLUMNS = 1.5;
+
+/**
+ * Lay out a day's tasks on a calendar-style time axis, the way the
+ * calendar app the UI follows does it: vertical position/height come
+ * straight from the scheduled start/end (JST minutes since midnight), and
+ * overlapping events are arranged by how far apart they start —
+ * - starting close together (< NEST_MIN_START_GAP_MINUTES): side by side,
+ *   each 1.5 columns wide so they overlap (2 events: 0–75% and 50–100%);
+ * - starting later than that: nested on top of the earlier one(s) at full
+ *   width with an indent per level.
+ * Back-to-back, non-overlapping events keep the full width.
  */
 export function layoutDayTimeline(
   tasks: Task[],
@@ -46,51 +61,56 @@ export function layoutDayTimeline(
       const end = rawEnd > start ? rawEnd : start + Math.max(15, task.estimateMinutes || 15);
       return { task, start, end };
     })
-    .sort((a, b) => a.start - b.start || a.end - b.end);
+    // Earlier first; for equal starts the longer one first (it sits left / underneath).
+    .sort((a, b) => a.start - b.start || b.end - a.end);
 
-  const positioned: PositionedTask[] = [];
-  let clusterItems: typeof items = [];
-  let clusterMaxEnd = -Infinity;
-
-  const flushCluster = () => {
-    if (clusterItems.length === 0) return;
-    // Greedy column assignment: place each task in the first column whose
-    // last-assigned task has already ended by this task's start; otherwise
-    // open a new column.
-    const columnEnds: number[] = [];
-    for (const item of clusterItems) {
-      let column = columnEnds.findIndex((end) => end <= item.start);
-      if (column === -1) {
-        column = columnEnds.length;
-        columnEnds.push(item.end);
-      } else {
-        columnEnds[column] = item.end;
-      }
-      positioned.push({
-        task: item.task,
-        top: (item.start / 60) * hourHeightPx,
-        height: Math.max(minBlockHeightPx, ((item.end - item.start) / 60) * hourHeightPx),
-        column,
-        totalColumns: -1, // filled in below once the cluster's column count is known
-      });
-    }
-    const totalColumns = columnEnds.length;
-    for (let i = positioned.length - clusterItems.length; i < positioned.length; i++) {
-      positioned[i]!.totalColumns = totalColumns;
-    }
-  };
+  interface Group {
+    level: number;
+    /** End time of the latest event in each column. */
+    columnEnds: number[];
+  }
+  interface Placed {
+    item: (typeof items)[number];
+    group: Group;
+    column: number;
+  }
+  const placed: Placed[] = [];
 
   for (const item of items) {
-    if (clusterItems.length === 0 || item.start < clusterMaxEnd) {
-      clusterItems.push(item);
-      clusterMaxEnd = Math.max(clusterMaxEnd, item.end);
+    const active = placed.filter((p) => p.item.end > item.start);
+    let group: Group;
+    let column = 0;
+    if (active.length === 0) {
+      group = { level: 0, columnEnds: [] };
     } else {
-      flushCluster();
-      clusterItems = [item];
-      clusterMaxEnd = item.end;
+      const close = active.filter((p) => item.start - p.item.start < NEST_MIN_START_GAP_MINUTES);
+      if (close.length > 0) {
+        // Join the side-by-side group of the most recent close starter.
+        group = close[close.length - 1]!.group;
+        column = group.columnEnds.findIndex((end) => end <= item.start);
+        if (column === -1) column = group.columnEnds.length;
+      } else {
+        group = { level: Math.max(...active.map((p) => p.group.level)) + 1, columnEnds: [] };
+      }
     }
+    group.columnEnds[column] = item.end;
+    placed.push({ item, group, column });
   }
-  flushCluster();
 
-  return positioned;
+  return placed.map(({ item, group, column }) => {
+    const k = group.columnEnds.length;
+    const leftFrac = column / k;
+    const widthFrac = Math.min(1 - leftFrac, SIDE_BY_SIDE_WIDTH_COLUMNS / k);
+    return {
+      task: item.task,
+      top: (item.start / 60) * hourHeightPx,
+      height: Math.max(minBlockHeightPx, ((item.end - item.start) / 60) * hourHeightPx),
+      column,
+      totalColumns: k,
+      nestLevel: group.level,
+      leftFrac: k === 1 ? 0 : leftFrac,
+      widthFrac: k === 1 ? 1 : widthFrac,
+      stackOrder: group.level * 10 + column,
+    };
+  });
 }

@@ -61,6 +61,8 @@ const MIN_BLOCK_HEIGHT_PX = 9 + BLOCK_GAP_PX;
 /** Blocks at least this tall get a second line (time range); shorter ones put the start time after the title. */
 const TWO_LINE_MIN_HEIGHT_PX = 30;
 const DEFAULT_SCROLL_HOUR = 7;
+/** Indent per nesting level for an event drawn on top of an earlier one. */
+const NEST_INDENT_PX = 20;
 // Moves, resizes and new slots snap to the same 15-minute grid as new-task start times (REQ-07).
 const SNAP_MINUTES = 15;
 /** Same bounds as the estimate field (TaskInputSchema). */
@@ -679,25 +681,29 @@ export function DayTimeline({
                       onPointerCancel={handlePointerCancel}
                     >
                       <div className="absolute inset-y-0 left-[0.5px] right-1">
-                        {c.positioned.map(({ task, top, height, column, totalColumns }) => (
-                          <Block
-                            key={task.taskId}
-                            task={task}
-                            top={top}
-                            height={height}
-                            column={column}
-                            totalColumns={totalColumns}
-                            now={now}
-                            selected={task.taskId === selectedTaskId}
-                            editable={isEditable(task, renderCol)}
-                            dimmedForDrag={!!preview && preview.taskId === task.taskId}
-                            onPointerDown={(e) => handleBlockPointerDown(e, task, renderCol)}
-                            onPointerMove={handlePointerMove}
-                            onPointerUp={handlePointerUp}
-                            onPointerCancel={handlePointerCancel}
-                            onClick={(e) => handleBlockClick(e, task)}
-                          />
-                        ))}
+                        {c.positioned.map(
+                          ({ task, top, height, leftFrac, widthFrac, nestLevel, stackOrder }) => (
+                            <Block
+                              key={task.taskId}
+                              task={task}
+                              top={top}
+                              height={height}
+                              leftFrac={leftFrac}
+                              widthFrac={widthFrac}
+                              nestLevel={nestLevel}
+                              stackOrder={stackOrder}
+                              now={now}
+                              selected={task.taskId === selectedTaskId}
+                              editable={isEditable(task, renderCol)}
+                              dimmedForDrag={!!preview && preview.taskId === task.taskId}
+                              onPointerDown={(e) => handleBlockPointerDown(e, task, renderCol)}
+                              onPointerMove={handlePointerMove}
+                              onPointerUp={handlePointerUp}
+                              onPointerCancel={handlePointerCancel}
+                              onClick={(e) => handleBlockClick(e, task)}
+                            />
+                          ),
+                        )}
                         {preview && preview.col === col ? (
                           <Ghost
                             tone={previewTask ? EVENT_TONES[eventToneKey(previewTask)] : NEW_TONE}
@@ -746,8 +752,10 @@ interface BlockProps {
   task: Task;
   top: number;
   height: number;
-  column: number;
-  totalColumns: number;
+  leftFrac: number;
+  widthFrac: number;
+  nestLevel: number;
+  stackOrder: number;
   now: Date;
   selected: boolean;
   editable: boolean;
@@ -763,8 +771,10 @@ function Block({
   task,
   top,
   height,
-  column,
-  totalColumns,
+  leftFrac,
+  widthFrac,
+  nestLevel,
+  stackOrder,
   now,
   selected,
   editable,
@@ -806,13 +816,22 @@ function Block({
       className={cn(
         'absolute select-none overflow-hidden rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-white/60',
         editable ? 'cursor-pointer touch-manipulation' : 'cursor-default',
-        selected && 'z-[5] shadow-[0_2px_10px_rgba(0,0,0,0.5)]',
       )}
       style={{
         top: `${top + 0.5}px`,
         height: `${blockHeight}px`,
-        left: `${(column / totalColumns) * 100}%`,
-        width: `calc(${100 / totalColumns}% - ${totalColumns > 1 ? 2 : 0}px)`,
+        // Nested events are indented per level; within that, side-by-side
+        // events overlap (see layoutDayTimeline).
+        left: `calc(${nestLevel * NEST_INDENT_PX}px + (100% - ${nestLevel * NEST_INDENT_PX}px) * ${leftFrac})`,
+        width: `calc((100% - ${nestLevel * NEST_INDENT_PX}px) * ${widthFrac})`,
+        zIndex: selected ? 50 : stackOrder,
+        // Anything drawn over another event gets a hairline of background
+        // around it, so the two read as separate blocks.
+        boxShadow: selected
+          ? '0 2px 10px rgba(0,0,0,0.5)'
+          : stackOrder > 0
+            ? '0 0 0 1px #191919'
+            : undefined,
         background: selected ? tone.bar : tone.fill,
         opacity: dimmedForDrag ? 0.35 : 1,
       }}
