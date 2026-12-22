@@ -42,9 +42,9 @@ export interface Task {
    */
   countsTowardWorkload: boolean;
   /**
-   * Set only on events shown read-only from another of the user's Google
-   * calendars (see features/calendars). Never written to TaskDB, never
-   * counted toward workload; display only.
+   * Set only on events shown from another of the user's Google calendars
+   * (see features/calendars). Never written to TaskDB, never counted toward
+   * workload; edits go straight to that Google calendar event.
    */
   external?: ExternalCalendarRef;
 }
@@ -55,6 +55,8 @@ export interface ExternalCalendarRef {
   calendarName: string;
   /** The calendar's color in Google Calendar (#rrggbb). */
   color: string;
+  /** The account may change this calendar's events (owner / writer). */
+  writable: boolean;
 }
 
 export interface TaskInput {

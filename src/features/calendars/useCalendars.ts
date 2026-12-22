@@ -63,7 +63,12 @@ function fetchWindow(dates: Date[]): { start: Date; end: Date } {
 
 /** A display-only Task for one event of another calendar (all-day ones: one per day). */
 export function toDisplayTasks(ev: CalendarEvent, calendar: CalendarListEntry, now: Date): Task[] {
-  const external = { calendarId: calendar.id, calendarName: calendar.name, color: calendar.color };
+  const external = {
+    calendarId: calendar.id,
+    calendarName: calendar.name,
+    color: calendar.color,
+    writable: calendar.writable,
+  };
   const base = {
     taskName: ev.summary || '（タイトルなし）',
     category: null,

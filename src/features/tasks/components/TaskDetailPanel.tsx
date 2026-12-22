@@ -5,31 +5,40 @@ import {
   CircleDot,
   Clock,
   MoreHorizontal,
-  Pencil,
   Scale,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { formatJst, jstIsoDayOfWeek, WEEKDAY_JA } from '@/lib/time/jst';
-import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
+import { formatJst, jstDate, jstIsoDayOfWeek, jstMinutesOfDay, WEEKDAY_JA } from '@/lib/time/jst';
+import { MeetingCategoryScope, TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { eventTone } from '@/features/tasks/eventTone';
-import { useEndTask, useStartTask, useUpdateTask } from '@/features/tasks/hooks/useTaskMutations';
+import {
+  useEndTask,
+  useSetCountsTowardWorkload,
+  useSetMeetingCategory,
+  useStartTask,
+  useUpdateTask,
+} from '@/features/tasks/hooks/useTaskMutations';
 import { useDeleteWithUndo } from '@/features/tasks/hooks/useDeleteWithUndo';
-import { CategoryChip } from './CategoryChip';
-import { EditTaskForm } from './EditTaskForm';
-import { SetMeetingCategoryForm } from './SetMeetingCategoryForm';
-import { SetMeetingWorkloadForm } from './SetMeetingWorkloadForm';
-
-type Mode = 'view' | 'edit' | 'category' | 'workload';
+import { useCategories } from '@/features/tasks/hooks/useCategories';
+import { useUpdateExternalEvent } from '@/features/calendars/useUpdateExternalEvent';
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   [TaskStatus.NotStarted]: '未着手',
   [TaskStatus.InProgress]: '進行中',
   [TaskStatus.Done]: '完了',
 };
+
+const SCOPE_OPTIONS: Array<{ value: MeetingCategoryScope; label: string }> = [
+  { value: MeetingCategoryScope.This, label: 'この予定' },
+  { value: MeetingCategoryScope.FromThis, label: 'これ以降' },
+  { value: MeetingCategoryScope.All, label: 'すべて' },
+];
+
+const MAX_MINUTES = 480;
 
 function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -38,57 +47,161 @@ function formatDuration(minutes: number): string {
   return m === 0 ? `${h}時間` : `${h}時間${m}分`;
 }
 
+function hhmm(minutes: number): string {
+  const m = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+function parseHhmm(value: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+function atJst(dateValue: string, minutes: number): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
+  if (!m) return null;
+  return jstDate(Number(m[1]), Number(m[2]), Number(m[3]), Math.floor(minutes / 60), minutes % 60);
+}
+
 interface TaskDetailPanelProps {
   task: Task;
   onClose: () => void;
 }
 
 /**
- * An event's details as a desktop calendar shows them in its side panel:
- * kind / ⋯ / × on top, the title (editable in place for tasks), then one
- * row per attribute with a muted icon — time and date, status (with the
- * start/end action), 案件, 工数, calendar. Rare actions (edit all fields,
- * delete) sit behind ⋯. Every action uses the same mutations as before.
+ * An event's details as a desktop calendar shows them in its side panel,
+ * edited right there: the title, start → end, date, 案件 and 工数 change in
+ * place (each saved as soon as it's changed), with status and its
+ * start/end action alongside. Only delete sits behind ⋯. Every change
+ * uses the same mutations as the edit forms.
  */
 export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
-  const [mode, setMode] = useState<Mode>('view');
   const [menuOpen, setMenuOpen] = useState(false);
   const startMutation = useStartTask();
   const endMutation = useEndTask();
   const updateMutation = useUpdateTask();
+  const meetingCategoryMutation = useSetMeetingCategory();
+  const meetingWorkloadMutation = useSetCountsTowardWorkload();
+  const externalMutation = useUpdateExternalEvent();
   const deleteWithUndo = useDeleteWithUndo();
+  const categoriesQuery = useCategories();
 
   const isMeeting = task.source === TaskSource.Meeting;
   const isAllDay = isAllDayMeeting(task);
-  /** An event from another Google calendar: shown read-only, nothing to change here. */
+  /** An event from another Google calendar (title/time editable there if the account may). */
   const external = task.external ?? null;
+  const editableTask = !isMeeting;
+  const editableTitle = editableTask || !!external?.writable;
+  const editableTime = editableTask || (!!external?.writable && !isAllDay);
+  const editableMeeting = isMeeting && !external;
+  /** One occurrence of a repeating meeting: 案件/工数 can apply to more than this one. */
+  const recurring =
+    editableMeeting && !!task.recurringEventId && task.recurringEventId !== task.calendarEventId;
   const tone = eventTone(task);
 
-  // Inline title editing (tasks only — a meeting's title belongs to its calendar).
+  const startMin = jstMinutesOfDay(task.scheduledStartTime);
+  const dateValue = formatJst(task.scheduledStartTime, 'yyyy-MM-dd');
+
+  // Local drafts, re-read whenever the task itself changes (another task
+  // opened, or the block was dragged) — adjusting state during render.
+  const syncKey = `${task.taskId}|${task.taskName}|${task.scheduledStartTime.getTime()}|${task.estimateMinutes}`;
+  const [shownKey, setShownKey] = useState(syncKey);
   const [title, setTitle] = useState(task.taskName);
-  const [shownTaskId, setShownTaskId] = useState(task.taskId);
-  if (shownTaskId !== task.taskId) {
-    setShownTaskId(task.taskId);
+  const [startText, setStartText] = useState(hhmm(startMin));
+  const [endText, setEndText] = useState(hhmm(startMin + task.estimateMinutes));
+  const [scope, setScope] = useState<MeetingCategoryScope>(MeetingCategoryScope.This);
+  if (shownKey !== syncKey) {
+    const sameTask = shownKey.split('|')[0] === task.taskId;
+    setShownKey(syncKey);
     setTitle(task.taskName);
-    setMode('view');
-    setMenuOpen(false);
+    setStartText(hhmm(startMin));
+    setEndText(hhmm(startMin + task.estimateMinutes));
+    if (!sameTask) {
+      setMenuOpen(false);
+      setScope(MeetingCategoryScope.This);
+    }
   }
+
+  const error =
+    updateMutation.error ??
+    meetingCategoryMutation.error ??
+    meetingWorkloadMutation.error ??
+    externalMutation.error;
+
+  /** Saves a task with some fields changed (the rest as they are). */
+  const saveTask = (patch: {
+    taskName?: string;
+    estimateMinutes?: number;
+    category?: string | null;
+    startTime?: Date;
+    countsTowardWorkload?: boolean;
+  }) => {
+    if (external) {
+      // Straight to that Google calendar event: its title, or its start/end.
+      const start = patch.startTime ?? task.scheduledStartTime;
+      const minutes = patch.estimateMinutes ?? task.estimateMinutes;
+      externalMutation.mutate({
+        task,
+        patch:
+          patch.taskName !== undefined
+            ? { summary: patch.taskName }
+            : { start, end: new Date(start.getTime() + minutes * 60_000) },
+      });
+      return;
+    }
+    const category = patch.category === undefined ? task.category : patch.category;
+    updateMutation.mutate({
+      taskId: task.taskId,
+      input: {
+        taskName: patch.taskName ?? task.taskName,
+        estimateMinutes: patch.estimateMinutes ?? task.estimateMinutes,
+        category: category ?? undefined,
+        startTime: patch.startTime ?? task.scheduledStartTime,
+        countsTowardWorkload: patch.countsTowardWorkload ?? task.countsTowardWorkload,
+      },
+    });
+  };
+
   const saveTitle = () => {
     const name = title.trim();
     if (!name || name === task.taskName) {
       setTitle(task.taskName);
       return;
     }
-    updateMutation.mutate({
-      taskId: task.taskId,
-      input: {
-        taskName: name,
-        estimateMinutes: task.estimateMinutes,
-        category: task.category ?? undefined,
-        startTime: task.scheduledStartTime,
-        countsTowardWorkload: task.countsTowardWorkload,
-      },
-    });
+    saveTask({ taskName: name });
+  };
+
+  // Start moves the task (its length kept, as dragging does); end changes its length.
+  const commitStart = () => {
+    const m = parseHhmm(startText);
+    const d = m == null ? null : atJst(dateValue, m);
+    if (!d || m === startMin) {
+      setStartText(hhmm(startMin));
+      return;
+    }
+    saveTask({ startTime: d });
+  };
+  const commitEnd = () => {
+    const m = parseHhmm(endText);
+    const minutes = m == null ? null : m - startMin;
+    if (minutes == null || minutes < 1 || (!external && minutes > MAX_MINUTES)) {
+      setEndText(hhmm(startMin + task.estimateMinutes));
+      return;
+    }
+    if (minutes !== task.estimateMinutes) saveTask({ estimateMinutes: minutes });
+  };
+  const commitDate = (value: string) => {
+    const d = atJst(value, startMin);
+    if (d && value !== dateValue) saveTask({ startTime: d });
+  };
+
+  const setCategory = (value: string) => {
+    if (editableTask) saveTask({ category: value || null });
+    else meetingCategoryMutation.mutate({ taskId: task.taskId, category: value || null, scope });
+  };
+  const setCounts = (counts: boolean) => {
+    if (editableTask) saveTask({ countsTowardWorkload: counts });
+    else meetingWorkloadMutation.mutate({ taskId: task.taskId, counts, scope });
   };
 
   const menuRef = useRef<HTMLDivElement>(null);
@@ -102,41 +215,16 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
   }, [menuOpen]);
 
   const dateLabel = `${formatJst(task.scheduledStartTime, 'M月d日')}（${WEEKDAY_JA[jstIsoDayOfWeek(task.scheduledStartTime) % 7]}）`;
-
-  const menuItems: { label: string; icon: ReactNode; onClick: () => void; danger?: boolean }[] =
-    isMeeting
-      ? [
-          {
-            label: '案件を設定',
-            icon: <Tag className="h-3.5 w-3.5" />,
-            onClick: () => setMode('category'),
-          },
-          ...(!isAllDay
-            ? [
-                {
-                  label: '工数に計上する・しない',
-                  icon: <Scale className="h-3.5 w-3.5" />,
-                  onClick: () => setMode('workload'),
-                },
-              ]
-            : []),
-        ]
-      : [
-          {
-            label: '編集（名前・見積・日時・案件）',
-            icon: <Pencil className="h-3.5 w-3.5" />,
-            onClick: () => setMode('edit'),
-          },
-          {
-            label: '削除',
-            icon: <Trash2 className="h-3.5 w-3.5" />,
-            danger: true,
-            onClick: () => {
-              deleteWithUndo(task);
-              onClose();
-            },
-          },
-        ];
+  const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+  };
+  // Notion-style: an editable field shows a rounded outline on hover / focus.
+  const field =
+    'h-[26px] rounded-md border border-transparent bg-transparent px-1.5 text-[#d4d4d4] outline-none hover:border-[#3d3d3d] focus:border-[#505050] [color-scheme:dark]';
+  const timeField = cn(
+    field,
+    'w-[56px] tabular-nums [&::-webkit-calendar-picker-indicator]:hidden',
+  );
 
   return (
     <div className="flex min-h-0 flex-col">
@@ -146,7 +234,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
           {external ? '予定' : isMeeting ? '会議' : 'タスク'}
         </span>
         <div className="relative flex items-center" ref={menuRef}>
-          {external ? null : (
+          {editableTask ? (
             <button
               type="button"
               aria-label="その他の操作"
@@ -156,7 +244,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
             >
               <MoreHorizontal className="h-3.5 w-3.5" />
             </button>
-          )}
+          ) : null}
           <button
             type="button"
             aria-label="閉じる"
@@ -168,39 +256,30 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
           {menuOpen ? (
             <div
               role="menu"
-              className="absolute right-7 top-8 z-10 w-max min-w-[165px] rounded-md border border-[#303030] bg-[#2a2a2a] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+              className="absolute right-7 top-8 z-10 w-max min-w-[120px] rounded-md border border-[#303030] bg-[#2a2a2a] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
             >
-              {menuItems.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    item.onClick();
-                  }}
-                  className={cn(
-                    'flex h-7 w-full items-center gap-2 whitespace-nowrap rounded px-2 text-left text-[11.5px] hover:bg-[#353535]',
-                    item.danger ? 'text-[#df6057]' : 'text-[#d4d4d4]',
-                  )}
-                >
-                  {item.icon}
-                  {item.label}
-                </button>
-              ))}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  deleteWithUndo(task);
+                  onClose();
+                }}
+                className="flex h-7 w-full items-center gap-2 whitespace-nowrap rounded px-2 text-left text-[11.5px] text-[#df6057] hover:bg-[#353535]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                削除
+              </button>
             </div>
           ) : null}
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-1">
         {/* タイトル */}
         <div className="px-3 pb-2 pt-0.5">
-          {isMeeting ? (
-            <h2 className="break-words text-[14.5px] font-semibold leading-snug text-[#ececec]">
-              {task.taskName}
-            </h2>
-          ) : (
+          {editableTitle ? (
             <textarea
               aria-label="タスク名"
               value={title}
@@ -217,186 +296,232 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
                   (e.target as HTMLTextAreaElement).blur();
                 }
               }}
-              className="w-full resize-none rounded bg-transparent text-[14.5px] font-semibold leading-snug text-[#ececec] outline-none [field-sizing:content] hover:bg-[#2a2a2a] focus:bg-[#2a2a2a]"
+              className="-mx-1.5 w-[calc(100%+12px)] resize-none rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[14.5px] font-semibold leading-snug text-[#ececec] outline-none [field-sizing:content] hover:border-[#3d3d3d] focus:border-[#505050]"
             />
+          ) : (
+            <h2 className="break-words text-[14.5px] font-semibold leading-snug text-[#ececec]">
+              {task.taskName}
+            </h2>
           )}
         </div>
 
-        {mode === 'edit' ? (
-          <div className="border-t border-[#303030] px-3 pt-3 [zoom:0.9]">
-            <EditTaskForm
-              task={task}
-              onCancel={() => setMode('view')}
-              onSaved={() => setMode('view')}
-            />
-          </div>
-        ) : mode === 'category' ? (
-          <div className="border-t border-[#303030] px-3 pt-3 [zoom:0.9]">
-            <SetMeetingCategoryForm
-              task={task}
-              onCancel={() => setMode('view')}
-              onSaved={() => setMode('view')}
-            />
-          </div>
-        ) : mode === 'workload' ? (
-          <div className="border-t border-[#303030] px-3 pt-3 [zoom:0.9]">
-            <SetMeetingWorkloadForm
-              task={task}
-              onCancel={() => setMode('view')}
-              onSaved={() => setMode('view')}
-            />
-          </div>
-        ) : (
-          <>
-            <Section>
-              <Row
-                icon={<Clock className="h-3.5 w-3.5" />}
-                onClick={isMeeting ? undefined : () => setMode('edit')}
-              >
-                {isAllDay ? (
-                  <span>終日</span>
-                ) : (
-                  <span className="flex items-center gap-2 tabular-nums">
-                    {formatJst(task.scheduledStartTime, 'HH:mm')}
-                    <ArrowRight className="h-3 w-3 text-[#7f7f7f]" />
-                    {formatJst(task.scheduledEndTime, 'HH:mm')}
-                    <span className="text-[#7f7f7f]">{formatDuration(task.estimateMinutes)}</span>
-                  </span>
-                )}
-              </Row>
-              <Row icon={null} onClick={isMeeting ? undefined : () => setMode('edit')}>
-                {dateLabel}
-              </Row>
-            </Section>
-
-            {external ? null : (
-              <Section>
-                <Row icon={<CircleDot className="h-3.5 w-3.5" />}>
-                  <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5">
-                      <span
-                        aria-hidden
-                        className="h-[7px] w-[7px] rounded-full"
-                        style={{ background: tone.bar }}
-                      />
-                      {isMeeting
-                        ? task.status === TaskStatus.InProgress
-                          ? '会議中'
-                          : STATUS_LABEL[task.status]
-                        : STATUS_LABEL[task.status]}
-                      {task.status === TaskStatus.InProgress && task.actualStartTime ? (
-                        <span className="text-[#7f7f7f] tabular-nums">
-                          {formatJst(task.actualStartTime, 'HH:mm')}開始
-                        </span>
-                      ) : null}
-                    </span>
-                    {!isMeeting && task.status === TaskStatus.NotStarted ? (
-                      <PanelButton
-                        onClick={() => startMutation.mutate(task.taskId)}
-                        disabled={startMutation.isPending}
-                      >
-                        開始
-                      </PanelButton>
-                    ) : null}
-                    {!isMeeting && task.status === TaskStatus.InProgress ? (
-                      <PanelButton
-                        onClick={() => endMutation.mutate(task.taskId)}
-                        disabled={endMutation.isPending}
-                      >
-                        終了
-                      </PanelButton>
-                    ) : null}
-                  </span>
-                </Row>
-                <Row
-                  icon={<Tag className="h-3.5 w-3.5" />}
-                  onClick={() => setMode(isMeeting ? 'category' : 'edit')}
-                >
-                  {task.category ? (
-                    <CategoryChip name={task.category} size="md" className="max-w-full" />
-                  ) : (
-                    <span className="text-[#7f7f7f]">案件なし</span>
-                  )}
-                </Row>
-                <Row
-                  icon={<Scale className="h-3.5 w-3.5" />}
-                  onClick={
-                    isMeeting && !isAllDay
-                      ? () => setMode('workload')
-                      : isMeeting
-                        ? undefined
-                        : () => setMode('edit')
-                  }
-                >
-                  {task.countsTowardWorkload ? (
-                    '工数に計上する'
-                  ) : (
-                    <span className="text-[#7f7f7f]">工数に計上しない</span>
-                  )}
-                </Row>
-              </Section>
+        {/* 日時 */}
+        <Section>
+          <Row icon={<Clock className="h-3.5 w-3.5" />}>
+            {isAllDay ? (
+              <span className="px-1.5">終日</span>
+            ) : editableTime ? (
+              <span className="flex items-center gap-1">
+                <input
+                  type="time"
+                  step={900}
+                  aria-label="開始時刻"
+                  value={startText}
+                  onChange={(e) => setStartText(e.target.value)}
+                  onBlur={commitStart}
+                  onKeyDown={blurOnEnter}
+                  className={timeField}
+                />
+                <ArrowRight className="h-3 w-3 text-[#7f7f7f]" />
+                <input
+                  type="time"
+                  step={900}
+                  aria-label="終了時刻"
+                  value={endText}
+                  onChange={(e) => setEndText(e.target.value)}
+                  onBlur={commitEnd}
+                  onKeyDown={blurOnEnter}
+                  className={timeField}
+                />
+                <span className="ml-1 text-[#7f7f7f]">{formatDuration(task.estimateMinutes)}</span>
+              </span>
+            ) : (
+              <span className="flex items-center gap-2 px-1.5 tabular-nums">
+                {formatJst(task.scheduledStartTime, 'HH:mm')}
+                <ArrowRight className="h-3 w-3 text-[#7f7f7f]" />
+                {formatJst(task.scheduledEndTime, 'HH:mm')}
+                <span className="text-[#7f7f7f]">{formatDuration(task.estimateMinutes)}</span>
+              </span>
             )}
+          </Row>
+          <Row icon={null}>
+            {editableTime ? (
+              <label className="relative flex h-[26px] cursor-pointer items-center rounded-md border border-transparent px-1.5 hover:border-[#3d3d3d]">
+                {dateLabel}
+                <input
+                  type="date"
+                  aria-label="日付"
+                  value={dateValue}
+                  onChange={(e) => commitDate(e.target.value)}
+                  onClick={(e) => (e.currentTarget as HTMLInputElement).showPicker?.()}
+                  className="absolute inset-0 cursor-pointer opacity-0 [color-scheme:dark]"
+                />
+              </label>
+            ) : (
+              <span className="px-1.5">{dateLabel}</span>
+            )}
+          </Row>
+        </Section>
 
-            <Section last>
-              <Row icon={<CalendarDays className="h-3.5 w-3.5" />}>
-                <span className="flex items-center gap-2">
+        {external ? null : (
+          <Section>
+            {/* 状態 */}
+            <Row icon={<CircleDot className="h-3.5 w-3.5" />}>
+              <span className="flex min-w-0 flex-1 items-center justify-between gap-2 px-1.5">
+                <span className="flex items-center gap-1.5">
                   <span
                     aria-hidden
-                    className="h-2.5 w-2.5 rounded-[3px]"
+                    className="h-[7px] w-[7px] rounded-full"
                     style={{ background: tone.bar }}
                   />
-                  {external ? external.calendarName : isMeeting ? '会議カレンダー' : 'TaskChute'}
+                  {isMeeting && task.status === TaskStatus.InProgress
+                    ? '会議中'
+                    : STATUS_LABEL[task.status]}
+                  {task.status === TaskStatus.InProgress && task.actualStartTime ? (
+                    <span className="tabular-nums text-[#7f7f7f]">
+                      {formatJst(task.actualStartTime, 'HH:mm')}開始
+                    </span>
+                  ) : null}
                 </span>
-              </Row>
-              {external ? (
-                <p className="pb-1 pl-[38px] pr-3 text-[10.5px] leading-relaxed text-[#7f7f7f]">
-                  表示のみ（工数には計上しません）。変更は Google カレンダーで行います
-                </p>
-              ) : isMeeting ? (
-                <p className="pb-1 pl-[38px] pr-3 text-[10.5px] leading-relaxed text-[#7f7f7f]">
-                  会議はカレンダーの予定どおりに自動で開始・終了します
-                </p>
-              ) : null}
-            </Section>
-          </>
+                {editableTask && task.status === TaskStatus.NotStarted ? (
+                  <PanelButton
+                    onClick={() => startMutation.mutate(task.taskId)}
+                    disabled={startMutation.isPending}
+                  >
+                    開始
+                  </PanelButton>
+                ) : null}
+                {editableTask && task.status === TaskStatus.InProgress ? (
+                  <PanelButton
+                    onClick={() => endMutation.mutate(task.taskId)}
+                    disabled={endMutation.isPending}
+                  >
+                    終了
+                  </PanelButton>
+                ) : null}
+              </span>
+            </Row>
+
+            {/* 案件 */}
+            <Row icon={<Tag className="h-3.5 w-3.5" />}>
+              <select
+                aria-label="案件"
+                value={task.category ?? ''}
+                onChange={(e) => setCategory(e.target.value)}
+                className={cn(field, 'max-w-full', task.category ? '' : 'text-[#7f7f7f]')}
+              >
+                <option value="">案件なし</option>
+                {task.category &&
+                !(categoriesQuery.data ?? []).some((c) => c.name === task.category) ? (
+                  <option value={task.category}>{task.category}</option>
+                ) : null}
+                {(categoriesQuery.data ?? []).map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Row>
+
+            {/* 工数 */}
+            <Row icon={<Scale className="h-3.5 w-3.5" />}>
+              {isAllDay ? (
+                <span className="px-1.5 text-[#7f7f7f]">工数に計上しない（終日）</span>
+              ) : (
+                <label className="flex h-[26px] cursor-pointer items-center gap-2 rounded-md border border-transparent px-1.5 hover:border-[#3d3d3d]">
+                  <input
+                    type="checkbox"
+                    checked={task.countsTowardWorkload}
+                    onChange={(e) => setCounts(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#8c8c8c]"
+                  />
+                  工数に計上する
+                </label>
+              )}
+            </Row>
+
+            {/* 繰り返しの会議：案件・工数をどこまで反映するか */}
+            {recurring ? (
+              <div className="flex items-center gap-2 pb-1 pl-[42px] pr-3">
+                <span className="text-[10.5px] text-[#7f7f7f]">反映範囲</span>
+                <div
+                  role="radiogroup"
+                  aria-label="案件・工数の反映範囲"
+                  className="flex h-[22px] rounded-md border border-[#303030] bg-[#1f1f1f] p-px"
+                >
+                  {SCOPE_OPTIONS.map((o) => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={scope === o.value}
+                      onClick={() => setScope(o.value)}
+                      className={cn(
+                        'rounded-[5px] px-1.5 text-[10.5px]',
+                        scope === o.value
+                          ? 'bg-[#3a3a3a] text-[#e6e6e6]'
+                          : 'text-[#7f7f7f] hover:text-[#d4d4d4]',
+                      )}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </Section>
         )}
+
+        <Section>
+          <Row icon={<CalendarDays className="h-3.5 w-3.5" />}>
+            <span className="flex items-center gap-2 px-1.5">
+              <span
+                aria-hidden
+                className="h-2.5 w-2.5 rounded-[3px]"
+                style={{ background: tone.bar }}
+              />
+              {external ? external.calendarName : isMeeting ? '会議カレンダー' : 'TaskChute'}
+            </span>
+          </Row>
+          {external ? (
+            <Note>
+              {external.writable
+                ? 'Google カレンダーの予定を直接変更します。工数には計上しません'
+                : '表示のみ（このカレンダーは編集できません）。工数には計上しません'}
+            </Note>
+          ) : isMeeting ? (
+            <Note>会議はカレンダーの予定どおりに自動で開始・終了します</Note>
+          ) : null}
+        </Section>
+
+        {error ? (
+          <p className="px-3 pb-1 text-[10.5px] text-[#df6057]">
+            保存できませんでした：{error.message}
+          </p>
+        ) : null}
       </div>
     </div>
   );
 }
 
-function Section({ children }: { children: ReactNode; last?: boolean }) {
+function Section({ children }: { children: ReactNode }) {
   return <div className="border-t border-[#303030] py-1">{children}</div>;
 }
 
-function Row({
-  icon,
-  children,
-  onClick,
-}: {
-  icon: ReactNode;
-  children: ReactNode;
-  onClick?: () => void;
-}) {
-  const content = (
-    <>
+function Note({ children }: { children: ReactNode }) {
+  return (
+    <p className="pb-1 pl-[42px] pr-3 text-[10.5px] leading-relaxed text-[#7f7f7f]">{children}</p>
+  );
+}
+
+function Row({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <div className="mx-1 flex min-h-[28px] items-center gap-2.5 px-2">
       <span className="flex w-3.5 flex-shrink-0 justify-center text-[#7f7f7f]">{icon}</span>
       <span className="flex min-w-0 flex-1 items-center text-[12px] text-[#d4d4d4]">
         {children}
       </span>
-    </>
-  );
-  const cls = 'mx-1 flex min-h-[28px] items-center gap-2.5 rounded-md px-2 text-left';
-  return onClick ? (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(cls, 'w-[calc(100%-8px)] hover:bg-[#2f2f2f]')}
-    >
-      {content}
-    </button>
-  ) : (
-    <div className={cls}>{content}</div>
+    </div>
   );
 }
 

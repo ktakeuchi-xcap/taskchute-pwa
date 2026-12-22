@@ -61,8 +61,8 @@ const GUTTER_PX = 64;
 const BLOCK_GAP_PX = 2.5;
 /** A 10–15 minute block still shows as a 9px strip. */
 const MIN_BLOCK_HEIGHT_PX = 9 + BLOCK_GAP_PX;
-/** Blocks at least this tall get a second line (time range); shorter ones put the start time after the title. */
-const TWO_LINE_MIN_HEIGHT_PX = 30;
+/** Events this long or longer get a second line (start–end); shorter ones put the start time after the title. */
+const TWO_LINE_MIN_MINUTES = 45;
 const DEFAULT_SCROLL_HOUR = 7;
 /** Indent per nesting level for an event drawn on top of an earlier one. */
 const NEST_INDENT_PX = 20;
@@ -358,9 +358,13 @@ export function DayTimeline({
     });
   };
 
+  // Own tasks, and timed events of another calendar the account can edit.
+  // Meeting-calendar meetings follow their calendar (synced), so they stay put.
   const isEditable = (task: Task, renderCol: number) =>
     !!onChangeTime &&
-    task.source !== TaskSource.Meeting &&
+    (task.external
+      ? task.external.writable && !isAllDayMeeting(task)
+      : task.source !== TaskSource.Meeting) &&
     renderCol - peek >= 0 &&
     renderCol - peek < n;
 
@@ -460,13 +464,15 @@ export function DayTimeline({
       col = clamp(g.origCol + Math.round(dx / columnWidth()), 0, n - 1);
       start = clamp(g.origStart + deltaMin, 0, DAY_MINUTES - duration);
     } else if (g.kind === 'resize-top') {
-      start = clamp(g.origStart + deltaMin, Math.max(0, end - MAX_DURATION), end - MIN_DURATION);
+      // A calendar event already longer than a task's 8h cap keeps its own length as the cap.
+      const maxDuration = Math.max(MAX_DURATION, g.origDuration);
+      start = clamp(g.origStart + deltaMin, Math.max(0, end - maxDuration), end - MIN_DURATION);
       duration = end - start;
     } else if (g.kind === 'resize-bottom') {
       duration = clamp(
         g.origDuration + deltaMin,
         MIN_DURATION,
-        Math.min(MAX_DURATION, DAY_MINUTES - start),
+        Math.min(Math.max(MAX_DURATION, g.origDuration), DAY_MINUTES - start),
       );
     } else {
       // create: from the pressed 15-minute cell to the one under the pointer, either direction
@@ -791,7 +797,9 @@ function Block({
 }: BlockProps) {
   const tone = eventTone(task);
   const blockHeight = height - BLOCK_GAP_PX;
-  const twoLine = blockHeight >= TWO_LINE_MIN_HEIGHT_PX;
+  const twoLine =
+    task.scheduledEndTime.getTime() - task.scheduledStartTime.getTime() >=
+    TWO_LINE_MIN_MINUTES * 60_000;
   const textOpacity = isPastEvent(task, now) && !selected ? PAST_TEXT_OPACITY : 1;
   const start = formatJst(task.scheduledStartTime, 'HH:mm');
   const range = `${start}–${formatJst(task.scheduledEndTime, 'HH:mm')}`;

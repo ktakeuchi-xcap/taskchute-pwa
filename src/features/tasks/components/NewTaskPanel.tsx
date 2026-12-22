@@ -103,8 +103,9 @@ export function NewTaskPanel({ slot, onChangeSlot, onClose }: NewTaskPanelProps)
     }
   };
 
+  // Notion-style: an editable field shows a rounded outline on hover / focus.
   const timeInput =
-    'h-[24px] rounded bg-transparent px-1 tabular-nums text-[#d4d4d4] outline-none hover:bg-[#2f2f2f] focus:bg-[#2f2f2f] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden';
+    'h-[26px] rounded-md border border-transparent bg-transparent px-1.5 tabular-nums text-[#d4d4d4] outline-none hover:border-[#3d3d3d] focus:border-[#505050] [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden';
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-col">
@@ -149,7 +150,7 @@ export function NewTaskPanel({ slot, onChangeSlot, onClose }: NewTaskPanelProps)
                 aria-label="開始時刻"
                 value={formatJst(slot.startTime, 'HH:mm')}
                 onChange={(e) => setStart(e.target.value)}
-                className={cn(timeInput, 'w-[46px]')}
+                className={cn(timeInput, 'w-[56px]')}
               />
               <ArrowRight className="h-3 w-3 text-[#7f7f7f]" />
               <input
@@ -158,13 +159,13 @@ export function NewTaskPanel({ slot, onChangeSlot, onClose }: NewTaskPanelProps)
                 aria-label="終了時刻"
                 value={`${String(Math.floor(endMin / 60) % 24).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`}
                 onChange={(e) => setEnd(e.target.value)}
-                className={cn(timeInput, 'w-[46px]')}
+                className={cn(timeInput, 'w-[56px]')}
               />
               <span className="ml-1 text-[#7f7f7f]">{formatDuration(slot.estimateMinutes)}</span>
             </span>
           </Row>
           <Row icon={null}>
-            <label className="relative cursor-pointer rounded px-1 hover:bg-[#2f2f2f]">
+            <label className="relative flex h-[26px] cursor-pointer items-center rounded-md border border-transparent px-1.5 hover:border-[#3d3d3d]">
               {dateLabel}
               <input
                 type="date"
@@ -185,7 +186,7 @@ export function NewTaskPanel({ slot, onChangeSlot, onClose }: NewTaskPanelProps)
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               className={cn(
-                'h-[24px] max-w-full rounded bg-transparent px-1 outline-none hover:bg-[#2f2f2f] focus:bg-[#2f2f2f]',
+                'h-[26px] max-w-full rounded-md border border-transparent bg-transparent px-1.5 outline-none hover:border-[#3d3d3d] focus:border-[#505050]',
                 category ? 'text-[#d4d4d4]' : 'text-[#7f7f7f]',
               )}
             >
@@ -198,7 +199,7 @@ export function NewTaskPanel({ slot, onChangeSlot, onClose }: NewTaskPanelProps)
             </select>
           </Row>
           <Row icon={<Scale className="h-3.5 w-3.5" />}>
-            <label className="flex cursor-pointer items-center gap-2 px-1">
+            <label className="flex h-[26px] cursor-pointer items-center gap-2 rounded-md border border-transparent px-1.5 hover:border-[#3d3d3d]">
               <input
                 type="checkbox"
                 checked={countsTowardWorkload}
@@ -212,7 +213,7 @@ export function NewTaskPanel({ slot, onChangeSlot, onClose }: NewTaskPanelProps)
 
         <Section>
           <Row icon={<CalendarDays className="h-3.5 w-3.5" />}>
-            <span className="flex items-center gap-2 px-1">
+            <span className="flex items-center gap-2 px-1.5">
               <span
                 aria-hidden
                 className="h-2.5 w-2.5 rounded-[3px]"
@@ -221,7 +222,7 @@ export function NewTaskPanel({ slot, onChangeSlot, onClose }: NewTaskPanelProps)
               TaskChute
             </span>
           </Row>
-          <p className="pb-1 pl-[38px] pr-3 text-[10.5px] leading-relaxed text-[#7f7f7f]">
+          <p className="pb-1 pl-[42px] pr-3 text-[10.5px] leading-relaxed text-[#7f7f7f]">
             Google カレンダーにも予定が作成されます
           </p>
         </Section>

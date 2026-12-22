@@ -3,7 +3,14 @@ import { jstDate } from '@/lib/time/jst';
 import { TaskSource, TaskStatus } from '@/features/tasks/types';
 import { toDisplayTasks } from './useCalendars';
 
-const cal = { id: 'cal-1', name: '個人', color: '#4285f4', primary: false, selected: true };
+const cal = {
+  id: 'cal-1',
+  name: '個人',
+  color: '#4285f4',
+  primary: false,
+  selected: true,
+  writable: true,
+};
 const ev = {
   id: 'ev-1',
   summary: '打ち合わせ',
@@ -28,7 +35,7 @@ describe('toDisplayTasks', () => {
       source: TaskSource.Meeting,
       status: TaskStatus.NotStarted,
       countsTowardWorkload: false,
-      external: { calendarId: 'cal-1', calendarName: '個人', color: '#4285f4' },
+      external: { calendarId: 'cal-1', calendarName: '個人', color: '#4285f4', writable: true },
     });
   });
 

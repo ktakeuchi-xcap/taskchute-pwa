@@ -141,8 +141,10 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
           ) : null}
           {task.external ? (
             <p className="px-1 pt-1 text-[11px] text-muted-foreground">
-              {task.external.calendarName} の予定です。表示のみ（工数には計上しません）。変更は
-              Google カレンダーで行います
+              {task.external.calendarName} の予定です（工数には計上しません）。
+              {task.external.writable
+                ? '時刻はタイムラインで長押しして動かせます'
+                : 'このカレンダーは編集できません'}
             </p>
           ) : null}
           {isMeeting && !task.external ? (

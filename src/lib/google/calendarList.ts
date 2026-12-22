@@ -11,6 +11,8 @@ export interface CalendarListEntry {
   primary: boolean;
   /** Whether it is checked (shown) in Google Calendar itself. */
   selected: boolean;
+  /** The account may change its events (accessRole owner / writer). */
+  writable: boolean;
 }
 
 interface ApiCalendarListEntry {
@@ -20,6 +22,7 @@ interface ApiCalendarListEntry {
   backgroundColor?: string;
   primary?: boolean;
   selected?: boolean;
+  accessRole?: string;
 }
 
 const ENDPOINT = 'https://www.googleapis.com/calendar/v3/users/me/calendarList';
@@ -45,6 +48,7 @@ export async function fetchCalendarList(auth: AuthClient): Promise<CalendarListE
           : FALLBACK_COLOR,
         primary: !!c.primary,
         selected: !!c.selected,
+        writable: c.accessRole === 'owner' || c.accessRole === 'writer',
       });
     }
     pageToken = data.nextPageToken;
