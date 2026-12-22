@@ -34,14 +34,14 @@ export function WaitingTaskRow({
 }: WaitingTaskRowProps) {
   const chip = followUpChip(task.followUpDate);
   return (
-    <Card className={cn('p-3', task.completed && 'opacity-60')}>
+    <Card className={cn('px-3 py-2', task.completed && 'opacity-60')}>
       <div className="flex items-start gap-3">
         <input
           type="checkbox"
           checked={task.completed}
           onChange={(e) => onToggleComplete(e.target.checked)}
           disabled={isPending}
-          className="mt-0.5 h-5 w-5 cursor-pointer accent-primary"
+          className="mt-0.5 h-4 w-4 cursor-pointer accent-primary"
           aria-label={task.completed ? '未完了に戻す' : '完了にする'}
         />
         <div className="min-w-0 flex-1">
@@ -53,11 +53,14 @@ export function WaitingTaskRow({
             )}
           </div>
           <div
-            className={cn('mt-1 truncate text-sm font-medium', task.completed && 'line-through')}
+            className={cn(
+              'mt-1 truncate text-[12px] font-medium',
+              task.completed && 'line-through',
+            )}
           >
             {task.taskName}
           </div>
-          <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+          <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[10.5px] text-muted-foreground">
             {task.waitingFor ? <span>依頼先: {task.waitingFor}</span> : null}
             <span>依頼日: {formatJst(task.delegatedDate, 'M/d')}</span>
           </div>
@@ -66,8 +69,8 @@ export function WaitingTaskRow({
           {chip && !task.completed ? (
             <span
               className={cn(
-                'rounded-full px-2 py-0.5 text-[11px] font-medium',
-                chip.overdue ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800',
+                'rounded-[4px] px-1.5 py-px text-[10px] font-medium',
+                chip.overdue ? 'bg-[#5a2a26] text-[#f6c4bf]' : 'bg-[#594a1f] text-[#fdf3d6]',
               )}
             >
               {chip.text}
@@ -82,7 +85,7 @@ export function WaitingTaskRow({
               onClick={onEdit}
               aria-label="編集"
             >
-              <Pencil className="h-4 w-4" />
+              <Pencil className="h-3.5 w-3.5" />
             </Button>
             <button
               type="button"
@@ -91,7 +94,7 @@ export function WaitingTaskRow({
               className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label="削除"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>

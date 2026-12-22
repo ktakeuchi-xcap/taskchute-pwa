@@ -66,3 +66,45 @@ export function isPastEvent(task: Task, now: Date): boolean {
 
 /** Text opacity for a past block (title and time line), matched to the calendar's dimming. */
 export const PAST_TEXT_OPACITY = 0.45;
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mix(a: string, b: string, t: number): string {
+  const ca = hexToRgb(a);
+  const cb = hexToRgb(b);
+  const c = ca.map((v, i) => Math.round(v + (cb[i]! - v) * t));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+const toneCache = new Map<string, EventTone>();
+
+/**
+ * A tone built from a Google calendar's own color (for events shown from
+ * the user's other calendars), in the same shape as the fixed tones: a dark
+ * fill tinted by the color, the color itself as the strip, near-white title.
+ */
+export function toneFromCalendarColor(color: string): EventTone {
+  const cached = toneCache.get(color);
+  if (cached) return cached;
+  const [r, g, b] = hexToRgb(color);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const tone: EventTone = {
+    fill: mix('#191919', color, 0.38),
+    bar: color,
+    title: mix(color, '#ffffff', 0.85),
+    sub: mix(color, '#cfcfcf', 0.45),
+    selectedText: luminance > 0.55 ? '#191919' : '#ffffff',
+  };
+  toneCache.set(color, tone);
+  return tone;
+}
+
+/** The colors a block / row / panel uses for this task. */
+export function eventTone(task: Task): EventTone {
+  return task.external
+    ? toneFromCalendarColor(task.external.color)
+    : EVENT_TONES[eventToneKey(task)];
+}

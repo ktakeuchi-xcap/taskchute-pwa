@@ -14,7 +14,7 @@ function FullPageSpinner({ label }: { label: string }) {
           aria-hidden
           className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"
         />
-        <p className="text-sm">{label}</p>
+        <p className="text-[12.5px]">{label}</p>
       </div>
     </div>
   );

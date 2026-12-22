@@ -9,6 +9,9 @@ export default {
       screens: { '2xl': '1400px' },
     },
     extend: {
+      // Mouse / trackpad: denser controls, as desktop calendar apps use.
+      // Touch keeps the 44px targets and 16px inputs (no iOS focus zoom).
+      screens: { fine: { raw: '(hover: hover) and (pointer: fine)' } },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',

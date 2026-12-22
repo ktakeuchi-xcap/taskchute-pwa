@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { jstDate } from '@/lib/time/jst';
 import {
+  estimateDayEndFromSchedule,
   DAILY_CAPACITY_MINUTES,
   estimateDayEnd,
   expectedProgressPercent,
@@ -123,5 +124,36 @@ describe('estimateDayEnd', () => {
       now,
     );
     expect(result.remainingMinutes).toBe(20);
+  });
+});
+
+describe('estimateDayEndFromSchedule', () => {
+  it('lays the unfinished tasks end to end from the first scheduled start', () => {
+    const tasks = [
+      makeTask({
+        taskId: 'a',
+        scheduledStartTime: jstDate(2026, 12, 23, 9, 30),
+        estimateMinutes: 60,
+      }),
+      makeTask({
+        taskId: 'b',
+        scheduledStartTime: jstDate(2026, 12, 23, 13, 0),
+        estimateMinutes: 30,
+      }),
+      makeTask({
+        taskId: 'c',
+        scheduledStartTime: jstDate(2026, 12, 23, 9, 0),
+        estimateMinutes: 45,
+        status: TaskStatus.Done,
+      }),
+    ];
+    const est = estimateDayEndFromSchedule(tasks);
+    expect(est?.remainingMinutes).toBe(90);
+    expect(est?.endsAt).toEqual(jstDate(2026, 12, 23, 11, 0));
+  });
+
+  it('is null when nothing is left', () => {
+    expect(estimateDayEndFromSchedule([makeTask({ status: TaskStatus.Done })])).toBeNull();
+    expect(estimateDayEndFromSchedule([])).toBeNull();
   });
 });

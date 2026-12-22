@@ -41,7 +41,7 @@ export function SetMeetingCategoryForm({ task, onCancel, onSaved }: SetMeetingCa
       onSubmit={handleSubmit}
       className="space-y-3 rounded-lg border border-primary/40 bg-card p-3 shadow-sm"
     >
-      <p className="truncate text-sm font-medium">{task.taskName}</p>
+      <p className="truncate text-[12.5px] font-medium">{task.taskName}</p>
 
       <div className="space-y-1.5">
         <Label htmlFor="meeting-category">案件</Label>
@@ -49,7 +49,7 @@ export function SetMeetingCategoryForm({ task, onCancel, onSaved }: SetMeetingCa
           id="meeting-category"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base fine:h-8 fine:rounded-md fine:px-2.5 fine:text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">（未選択）</option>
           {(categoriesQuery.data ?? []).map((c) => (
@@ -64,7 +64,7 @@ export function SetMeetingCategoryForm({ task, onCancel, onSaved }: SetMeetingCa
         <Label>反映範囲</Label>
         <div className="space-y-1.5">
           {SCOPE_OPTIONS.map((opt) => (
-            <label key={opt.value} className="flex items-center gap-2 text-sm">
+            <label key={opt.value} className="flex items-center gap-2 text-[12.5px]">
               <input
                 type="radio"
                 name="meeting-category-scope"
@@ -95,7 +95,7 @@ export function SetMeetingCategoryForm({ task, onCancel, onSaved }: SetMeetingCa
       </div>
 
       {serverError ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive">
           {serverError}
         </div>
       ) : null}

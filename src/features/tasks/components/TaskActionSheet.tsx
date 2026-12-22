@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { formatJst } from '@/lib/time/jst';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
-import { EVENT_TONES, eventToneKey } from '@/features/tasks/eventTone';
+import { eventTone } from '@/features/tasks/eventTone';
 import { useEndTask, useStartTask } from '@/features/tasks/hooks/useTaskMutations';
 import { useDeleteWithUndo } from '@/features/tasks/hooks/useDeleteWithUndo';
 import { EditTaskForm } from './EditTaskForm';
@@ -70,7 +70,7 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
 
   const isMeeting = task.source === TaskSource.Meeting;
   const isAllDay = isAllDayMeeting(task);
-  const tone = EVENT_TONES[eventToneKey(task)];
+  const tone = eventTone(task);
   const when = isAllDay
     ? '終日'
     : `${formatJst(task.scheduledStartTime, 'M/d HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}・${task.estimateMinutes}分`;
@@ -90,8 +90,13 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
           {task.taskName}
         </span>
         <span className="mt-0.5 block text-[11px] font-normal tabular-nums text-muted-foreground">
-          {isMeeting ? '会議' : STATUS_LABEL[task.status]}・{when}
-          {!task.countsTowardWorkload ? '・工数対象外' : ''}
+          {task.external
+            ? task.external.calendarName
+            : isMeeting
+              ? '会議'
+              : STATUS_LABEL[task.status]}
+          ・{when}
+          {!task.countsTowardWorkload && !task.external ? '・工数対象外' : ''}
         </span>
       </span>
     </span>
@@ -134,14 +139,20 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
               onClick={() => setMode('edit')}
             />
           ) : null}
-          {isMeeting ? (
+          {task.external ? (
+            <p className="px-1 pt-1 text-[11px] text-muted-foreground">
+              {task.external.calendarName} の予定です。表示のみ（工数には計上しません）。変更は
+              Google カレンダーで行います
+            </p>
+          ) : null}
+          {isMeeting && !task.external ? (
             <SheetAction
               icon={<Tag className="h-4 w-4" />}
               label="案件を設定"
               onClick={() => setMode('category')}
             />
           ) : null}
-          {isMeeting && !isAllDay ? (
+          {isMeeting && !isAllDay && !task.external ? (
             <SheetAction
               icon={<Scale className="h-4 w-4" />}
               label="工数に計上する・しない"
@@ -162,7 +173,7 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
               />
             </>
           ) : null}
-          {isMeeting ? (
+          {isMeeting && !task.external ? (
             <p className="px-1 pt-2 text-[11px] text-muted-foreground">
               会議はカレンダーの予定どおりに自動で開始・終了します
             </p>

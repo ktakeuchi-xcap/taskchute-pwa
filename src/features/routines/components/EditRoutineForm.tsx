@@ -152,7 +152,7 @@ export function EditRoutineForm({ routine, onCancel, onSaved }: EditRoutineFormP
           id="edit-routine-category"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base fine:h-8 fine:rounded-md fine:px-2.5 fine:text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="">（未選択）</option>
           {(categoriesQuery.data ?? []).map((c) => (
@@ -177,7 +177,7 @@ export function EditRoutineForm({ routine, onCancel, onSaved }: EditRoutineFormP
           キャンセル
         </Button>
       </div>
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
     </form>
   );
 }

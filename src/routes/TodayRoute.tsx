@@ -13,12 +13,14 @@ import { NowPanel } from '@/features/tasks/components/NowPanel';
 import { TaskActionSheet } from '@/features/tasks/components/TaskActionSheet';
 import { TaskList } from '@/features/tasks/components/TaskList';
 import { ViewToggle } from '@/features/tasks/components/ViewToggle';
-import { estimateDayEnd } from '@/features/tasks/workload';
+import { estimateDayEnd, estimateDayEndFromSchedule } from '@/features/tasks/workload';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
 import { formatJst } from '@/lib/time/jst';
 import { MAX_TODAY_DAYS, useUIStore } from '@/store/uiStore';
 import { useChangeTaskTime } from '@/features/tasks/hooks/useChangeTaskTime';
+import { useDisplayTasks } from '@/features/calendars/useCalendars';
+import { CalendarVisibilityMenu } from '@/features/calendars/CalendarVisibilityMenu';
 
 function partition(tasks: Task[], dayKey: string) {
   const todays = tasks.filter((t) => formatJst(t.scheduledStartTime, 'yyyy-MM-dd') === dayKey);
@@ -117,9 +119,17 @@ export function TodayRoute() {
   const todayShown = dayOffset <= 0 && dayOffset + days > 0;
 
   const tasks = useWithoutPendingDeletes(tasksQuery.data);
-  const p = useMemo(() => partition(tasks, dayKey), [tasks, dayKey]);
+  // What the grid/list show: hidden calendars removed, other Google calendars added (display only).
+  const displayTasks = useDisplayTasks(tasks, dates, now);
+  const p = useMemo(() => partition(displayTasks, dayKey), [displayTasks, dayKey]);
+  const ownP = useMemo(() => partition(tasks, dayKey), [tasks, dayKey]);
   const todayP = useMemo(() => partition(tasks, formatJst(now, 'yyyy-MM-dd')), [tasks, now]);
   const dayEnd = useMemo(() => estimateDayEnd(todayP.todays, now), [todayP.todays, now]);
+  // Another day shown (today not among the columns): that day's own estimate, from its schedule.
+  const otherDayEnd = useMemo(
+    () => (todayShown ? null : estimateDayEndFromSchedule(ownP.todays)),
+    [todayShown, ownP.todays],
+  );
 
   const allDayTasks = p.activeTasks.filter((t) => isAllDayMeeting(t));
   const timedActiveTasks = p.activeTasks.filter((t) => !isAllDayMeeting(t));
@@ -170,13 +180,14 @@ export function TodayRoute() {
   ) : null;
 
   const selectedTask = selection
-    ? (tasks.find((t) => t.taskId === selection.taskId) ?? null)
+    ? (displayTasks.find((t) => t.taskId === selection.taskId) ?? null)
     : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <HeaderTitle>{formatJst(date, 'yyyy M月')}</HeaderTitle>
       <HeaderActions>
+        <CalendarVisibilityMenu />
         <label
           className="flex h-11 items-center px-1"
           title="表示する日数（数字キー 1〜9 でも切り替え）"
@@ -215,6 +226,15 @@ export function TodayRoute() {
           ・残り
           {dayEnd.remainingMinutes}分
         </HeaderAside>
+      ) : otherDayEnd ? (
+        <HeaderAside>
+          {formatJst(date, 'M/d')} の終了見込み{' '}
+          <span className="text-[#d4d4d4]">
+            {formatJst(otherDayEnd.endsAt, 'HH:mm')}
+            {formatJst(otherDayEnd.endsAt, 'yyyy-MM-dd') !== dayKey ? '（翌日）' : ''}
+          </span>
+          ・計{otherDayEnd.remainingMinutes}分
+        </HeaderAside>
       ) : null}
 
       <div className="flex-shrink-0 px-3 pb-2">
@@ -234,7 +254,7 @@ export function TodayRoute() {
         <div ref={contentRef} className="min-h-0 flex-none" data-timeline>
           <DayTimeline
             dates={dates}
-            tasks={tasks}
+            tasks={displayTasks}
             showDayHeader
             selectedTaskId={selection?.taskId ?? null}
             onSelectTask={(t, anchor) => {
@@ -282,7 +302,7 @@ export function TodayRoute() {
             <h2 className="mb-1.5 text-[11px] font-medium text-muted-foreground">予定</h2>
             <TaskList
               tasks={timedActiveTasks}
-              nextTaskId={p.next?.taskId ?? null}
+              nextTaskId={ownP.next?.taskId ?? null}
               emptyMessage={
                 p.doneTasks.length > 0
                   ? 'この日のタスクはすべて完了しました'

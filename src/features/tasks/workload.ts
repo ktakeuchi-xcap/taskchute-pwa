@@ -60,3 +60,16 @@ export function estimateDayEnd(todaysTasks: Task[], now: Date): DayEndEstimate {
   const remainingMinutes = Math.ceil(remaining);
   return { remainingMinutes, endsAt: new Date(now.getTime() + remainingMinutes * 60_000) };
 }
+
+/**
+ * The same estimate for a day other than today: the day's unfinished tasks
+ * laid end to end from the first one's scheduled start (there is no "now"
+ * to start from). null when nothing is left on that day.
+ */
+export function estimateDayEndFromSchedule(daysTasks: Task[]): DayEndEstimate | null {
+  const left = daysTasks.filter((t) => t.status !== TaskStatus.Done && t.estimateMinutes > 0);
+  if (left.length === 0) return null;
+  const firstStart = Math.min(...left.map((t) => t.scheduledStartTime.getTime()));
+  const remainingMinutes = left.reduce((sum, t) => sum + t.estimateMinutes, 0);
+  return { remainingMinutes, endsAt: new Date(firstStart + remainingMinutes * 60_000) };
+}

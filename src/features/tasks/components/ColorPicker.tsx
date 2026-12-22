@@ -19,7 +19,7 @@ export function ColorPicker({ value, onChange }: ColorPickerProps) {
             aria-label={c.label}
             aria-pressed={active}
             className={cn(
-              'h-7 w-7 flex-shrink-0 rounded-full transition-transform',
+              'h-7 w-7 flex-shrink-0 rounded-full transition-transform fine:h-5 fine:w-5',
               categoryDotClassName(c.key),
               active
                 ? 'scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background'

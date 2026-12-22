@@ -39,9 +39,9 @@ export function SetMeetingWorkloadForm({ task, onCancel, onSaved }: SetMeetingWo
       onSubmit={handleSubmit}
       className="space-y-3 rounded-lg border border-primary/40 bg-card p-3 shadow-sm"
     >
-      <p className="truncate text-sm font-medium">{task.taskName}</p>
+      <p className="truncate text-[12.5px] font-medium">{task.taskName}</p>
 
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-[12.5px]">
         <input
           type="checkbox"
           checked={counts}
@@ -55,7 +55,7 @@ export function SetMeetingWorkloadForm({ task, onCancel, onSaved }: SetMeetingWo
         <Label>反映範囲</Label>
         <div className="space-y-1.5">
           {SCOPE_OPTIONS.map((opt) => (
-            <label key={opt.value} className="flex items-center gap-2 text-sm">
+            <label key={opt.value} className="flex items-center gap-2 text-[12.5px]">
               <input
                 type="radio"
                 name="meeting-workload-scope"
@@ -86,7 +86,7 @@ export function SetMeetingWorkloadForm({ task, onCancel, onSaved }: SetMeetingWo
       </div>
 
       {serverError ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive">
           {serverError}
         </div>
       ) : null}

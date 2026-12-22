@@ -84,7 +84,10 @@ export function WorkReportSection() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground" htmlFor="report-category">
+          <label
+            className="text-[11px] font-medium text-muted-foreground"
+            htmlFor="report-category"
+          >
             案件
           </label>
           <select
@@ -95,7 +98,7 @@ export function WorkReportSection() {
               setResult(null);
               setError(null);
             }}
-            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+            className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px] fine:h-8 fine:text-[12.5px]"
           >
             <option value="">選択してください</option>
             {categories.map((c) => (
@@ -106,7 +109,7 @@ export function WorkReportSection() {
           </select>
         </div>
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground" htmlFor="report-month">
+          <label className="text-[11px] font-medium text-muted-foreground" htmlFor="report-month">
             対象月
           </label>
           <input
@@ -118,20 +121,20 @@ export function WorkReportSection() {
               setResult(null);
               setError(null);
             }}
-            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+            className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px] fine:h-8 fine:text-[12.5px]"
           />
         </div>
       </div>
 
       {category ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[11px] text-muted-foreground">
           完了タスク {entries.length}件・合計 {totalMinutes}分
         </p>
       ) : null}
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-muted-foreground">
+          <span className="text-[11px] font-medium text-muted-foreground">
             手順1：Claude用プロンプト
           </span>
           <Button
@@ -150,16 +153,16 @@ export function WorkReportSection() {
           value={prompt}
           placeholder="案件と対象月を選ぶと、ここにプロンプトが表示されます"
           rows={6}
-          className="w-full rounded-md border border-input bg-muted/40 p-2 text-xs"
+          className="w-full rounded-md border border-input bg-muted/40 p-2 text-[11px]"
         />
-        {copyFeedback ? <p className="text-xs text-muted-foreground">{copyFeedback}</p> : null}
+        {copyFeedback ? <p className="text-[11px] text-muted-foreground">{copyFeedback}</p> : null}
         <p className="text-[11px] text-muted-foreground">
           このプロンプトを外部のClaudeに貼り付け、返ってきた箇条書きを下の欄に貼り戻してください。
         </p>
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-muted-foreground" htmlFor="report-activity">
+        <label className="text-[11px] font-medium text-muted-foreground" htmlFor="report-activity">
           手順2：Claudeの出力を貼り付け
         </label>
         <textarea
@@ -168,7 +171,7 @@ export function WorkReportSection() {
           onChange={(e) => setActivityText(e.target.value)}
           rows={5}
           placeholder="・◯◯の対応&#10;・△△の定例MTGへの参加"
-          className="w-full rounded-md border border-input bg-background p-2 text-xs"
+          className="w-full rounded-md border border-input bg-background p-2 text-[11px]"
         />
       </div>
 
@@ -181,9 +184,9 @@ export function WorkReportSection() {
         {generateMutation.isPending ? '作成中…' : '作業報告書を作成'}
       </Button>
 
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
       {result ? (
-        <p className="text-xs text-foreground">
+        <p className="text-[11px] text-foreground">
           作成しました：{' '}
           <a
             href={result.url}

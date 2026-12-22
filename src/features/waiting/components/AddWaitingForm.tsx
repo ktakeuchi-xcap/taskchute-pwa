@@ -62,7 +62,7 @@ export function AddWaitingForm() {
           required
         />
         {fieldErrors.taskName ? (
-          <p className="text-xs text-destructive">{fieldErrors.taskName}</p>
+          <p className="text-[11px] text-destructive">{fieldErrors.taskName}</p>
         ) : null}
       </div>
 
@@ -88,7 +88,7 @@ export function AddWaitingForm() {
         </div>
       </div>
       {fieldErrors.followUpDate ? (
-        <p className="text-xs text-destructive">{fieldErrors.followUpDate}</p>
+        <p className="text-[11px] text-destructive">{fieldErrors.followUpDate}</p>
       ) : null}
 
       <Button
@@ -102,12 +102,12 @@ export function AddWaitingForm() {
       </Button>
 
       {serverError ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive">
           {serverError}
         </div>
       ) : null}
       {mutation.isSuccess && !mutation.isPending ? (
-        <div className="rounded-md border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-800">
+        <div className="rounded-md border border-emerald-300 bg-emerald-50 p-2 text-[11px] text-emerald-800">
           確認待ちに追加しました ✓
         </div>
       ) : null}

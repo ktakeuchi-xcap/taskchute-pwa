@@ -41,6 +41,20 @@ export interface Task {
    * things like an FYI meeting or an already-tracked-elsewhere task.
    */
   countsTowardWorkload: boolean;
+  /**
+   * Set only on events shown read-only from another of the user's Google
+   * calendars (see features/calendars). Never written to TaskDB, never
+   * counted toward workload; display only.
+   */
+  external?: ExternalCalendarRef;
+}
+
+/** Which of the user's other Google calendars a display-only event comes from. */
+export interface ExternalCalendarRef {
+  calendarId: string;
+  calendarName: string;
+  /** The calendar's color in Google Calendar (#rrggbb). */
+  color: string;
 }
 
 export interface TaskInput {

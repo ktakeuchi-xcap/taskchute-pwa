@@ -66,7 +66,7 @@ export function EditWaitingForm({ task, onCancel, onSaved }: EditWaitingFormProp
           required
         />
         {fieldErrors.taskName ? (
-          <p className="text-xs text-destructive">{fieldErrors.taskName}</p>
+          <p className="text-[11px] text-destructive">{fieldErrors.taskName}</p>
         ) : null}
       </div>
 
@@ -91,7 +91,7 @@ export function EditWaitingForm({ task, onCancel, onSaved }: EditWaitingFormProp
         </div>
       </div>
       {fieldErrors.followUpDate ? (
-        <p className="text-xs text-destructive">{fieldErrors.followUpDate}</p>
+        <p className="text-[11px] text-destructive">{fieldErrors.followUpDate}</p>
       ) : null}
 
       <div className="flex gap-2 pt-1">
@@ -109,7 +109,7 @@ export function EditWaitingForm({ task, onCancel, onSaved }: EditWaitingFormProp
         </Button>
       </div>
       {serverError ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive">
           {serverError}
         </div>
       ) : null}

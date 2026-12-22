@@ -101,7 +101,7 @@ export function CategoryManager() {
     <div className="space-y-3">
       <div className="space-y-1.5">
         {(categoriesQuery.data ?? []).length === 0 ? (
-          <p className="text-xs text-muted-foreground">まだ登録されていません</p>
+          <p className="text-[11px] text-muted-foreground">まだ登録されていません</p>
         ) : (
           (categoriesQuery.data ?? []).map((c, index) =>
             editingCategory === c.name ? (
@@ -135,12 +135,12 @@ export function CategoryManager() {
                   </Button>
                 </div>
                 <ColorPicker value={editColor} onChange={setEditColor} />
-                {editError ? <p className="text-xs text-destructive">{editError}</p> : null}
+                {editError ? <p className="text-[11px] text-destructive">{editError}</p> : null}
               </div>
             ) : (
               <div
                 key={c.name}
-                className="flex items-center justify-between gap-1 rounded-lg border border-border bg-card px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-1 rounded-lg border border-border bg-card px-3 py-2 text-[12.5px]"
               >
                 <CategoryTag name={c.name} colorKey={c.color} />
                 <div className="flex flex-shrink-0 items-center">
@@ -211,7 +211,7 @@ export function CategoryManager() {
         <Button type="submit" className="w-full" disabled={addMutation.isPending}>
           追加
         </Button>
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
       </form>
     </div>
   );

@@ -160,7 +160,7 @@ export function DashboardRoute() {
   if (tasksQuery.isLoading) {
     return (
       <div className="p-4">
-        <div className="rounded-lg border border-dashed border-border bg-card/40 p-6 text-center text-sm text-muted-foreground">
+        <div className="rounded-lg border border-dashed border-border bg-card/40 p-6 text-center text-[12.5px] text-muted-foreground">
           読み込み中…
         </div>
       </div>
@@ -170,7 +170,7 @@ export function DashboardRoute() {
   if (tasksQuery.isError) {
     return (
       <div className="p-4">
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-[12.5px] text-destructive">
           タスクの読み込みに失敗しました：
           {tasksQuery.error instanceof Error ? tasksQuery.error.message : '不明なエラー'}
         </div>
@@ -189,7 +189,7 @@ export function DashboardRoute() {
         <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           今日の進捗
         </h3>
-        <p className="mt-1 text-sm">
+        <p className="mt-1 text-[12.5px]">
           {currentTasks.length > 0 ? (
             <>
               進行中：
@@ -207,7 +207,7 @@ export function DashboardRoute() {
             '本日のタスクは以上です'
           )}
         </p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
           完了 {todaysDoneCount} / {todaysTasks.length} 件
         </p>
       </button>
@@ -224,9 +224,11 @@ export function DashboardRoute() {
         <div className="mt-1 flex items-baseline gap-3">
           <p className="text-2xl font-semibold">{activeWaiting.length}</p>
           {overdueWaitingCount > 0 ? (
-            <p className="text-xs text-destructive">フォロー予定日超過 {overdueWaitingCount}件</p>
+            <p className="text-[11px] text-destructive">
+              フォロー予定日超過 {overdueWaitingCount}件
+            </p>
           ) : (
-            <p className="text-xs text-muted-foreground">件</p>
+            <p className="text-[11px] text-muted-foreground">件</p>
           )}
         </div>
       </button>
@@ -246,7 +248,7 @@ export function DashboardRoute() {
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="w-24 text-center text-xs font-medium">{trendRangeLabel}</span>
+            <span className="w-24 text-center text-[11px] font-medium">{trendRangeLabel}</span>
             <button
               type="button"
               aria-label="次の期間"
@@ -370,7 +372,7 @@ export function DashboardRoute() {
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="w-20 text-center text-xs font-medium">{monthLabel}</span>
+            <span className="w-20 text-center text-[11px] font-medium">{monthLabel}</span>
             <button
               type="button"
               aria-label="次の月"
@@ -384,7 +386,7 @@ export function DashboardRoute() {
         </div>
 
         {monthlyCategoryRows.length === 0 ? (
-          <p className="mt-3 text-center text-sm text-muted-foreground">
+          <p className="mt-3 text-center text-[12.5px] text-muted-foreground">
             {monthLabel}の実績・見通しはまだありません
           </p>
         ) : (

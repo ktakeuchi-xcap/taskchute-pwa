@@ -73,7 +73,7 @@ export function EditTaskForm({ task, onCancel, onSaved }: EditTaskFormProps) {
           required
         />
         {fieldErrors.taskName ? (
-          <p className="text-xs text-destructive">{fieldErrors.taskName}</p>
+          <p className="text-[11px] text-destructive">{fieldErrors.taskName}</p>
         ) : null}
       </div>
 
@@ -93,7 +93,7 @@ export function EditTaskForm({ task, onCancel, onSaved }: EditTaskFormProps) {
             required
           />
           {fieldErrors.estimateMinutes ? (
-            <p className="text-xs text-destructive">{fieldErrors.estimateMinutes}</p>
+            <p className="text-[11px] text-destructive">{fieldErrors.estimateMinutes}</p>
           ) : null}
         </div>
 
@@ -103,7 +103,7 @@ export function EditTaskForm({ task, onCancel, onSaved }: EditTaskFormProps) {
             id="edit-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base fine:h-8 fine:rounded-md fine:px-2.5 fine:text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">（未選択）</option>
             {(categoriesQuery.data ?? []).map((c) => (
@@ -126,7 +126,7 @@ export function EditTaskForm({ task, onCancel, onSaved }: EditTaskFormProps) {
         />
       </div>
 
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-[12.5px]">
         <input
           type="checkbox"
           checked={countsTowardWorkload}
@@ -152,7 +152,7 @@ export function EditTaskForm({ task, onCancel, onSaved }: EditTaskFormProps) {
       </div>
 
       {serverError ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive">
           {serverError}
         </div>
       ) : null}

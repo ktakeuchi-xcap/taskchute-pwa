@@ -90,7 +90,7 @@ export function AddTaskForm({ onAdded, initialStartTime, initialMinutes }: AddTa
           autoFocus={!!initialStartTime}
         />
         {fieldErrors.taskName ? (
-          <p className="text-xs text-destructive">{fieldErrors.taskName}</p>
+          <p className="text-[11px] text-destructive">{fieldErrors.taskName}</p>
         ) : null}
       </div>
 
@@ -130,7 +130,7 @@ export function AddTaskForm({ onAdded, initialStartTime, initialMinutes }: AddTa
             ))}
           </div>
           {fieldErrors.estimateMinutes ? (
-            <p className="text-xs text-destructive">{fieldErrors.estimateMinutes}</p>
+            <p className="text-[11px] text-destructive">{fieldErrors.estimateMinutes}</p>
           ) : null}
         </div>
 
@@ -140,7 +140,7 @@ export function AddTaskForm({ onAdded, initialStartTime, initialMinutes }: AddTa
             id="category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base fine:h-8 fine:rounded-md fine:px-2.5 fine:text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">（未選択）</option>
             {(categoriesQuery.data ?? []).map((c) => (
@@ -166,7 +166,7 @@ export function AddTaskForm({ onAdded, initialStartTime, initialMinutes }: AddTa
         </p>
       </div>
 
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-[12.5px]">
         <input
           type="checkbox"
           checked={countsTowardWorkload}
@@ -181,12 +181,12 @@ export function AddTaskForm({ onAdded, initialStartTime, initialMinutes }: AddTa
       </Button>
 
       {serverError ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive">
           {serverError}
         </div>
       ) : null}
       {mutation.isSuccess && !mutation.isPending ? (
-        <div className="rounded-md border border-[#6fae7b]/40 bg-[#334837] p-2 text-xs text-[#defee5]">
+        <div className="rounded-md border border-[#6fae7b]/40 bg-[#334837] p-2 text-[11px] text-[#defee5]">
           タスクを追加しました ✓
         </div>
       ) : null}

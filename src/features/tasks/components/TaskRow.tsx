@@ -4,12 +4,7 @@ import { cn } from '@/lib/utils';
 import { formatJst } from '@/lib/time/jst';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
-import {
-  EVENT_TONES,
-  eventToneKey,
-  isPastEvent,
-  PAST_TEXT_OPACITY,
-} from '@/features/tasks/eventTone';
+import { isPastEvent, PAST_TEXT_OPACITY, eventTone } from '@/features/tasks/eventTone';
 import { CategoryChip } from './CategoryChip';
 
 interface TaskRowProps {
@@ -42,7 +37,7 @@ export function TaskRow({
 
   const isMeeting = task.source === TaskSource.Meeting;
   const isAllDay = isAllDayMeeting(task);
-  const tone = EVENT_TONES[eventToneKey(task)];
+  const tone = eventTone(task);
   const canStart = !!onStart && !isMeeting && task.status === TaskStatus.NotStarted;
   const textOpacity = isPastEvent(task, now) ? PAST_TEXT_OPACITY : 1;
   const time = isAllDay ? '終日' : formatJst(task.scheduledStartTime, 'HH:mm');
@@ -51,8 +46,8 @@ export function TaskRow({
       ? null
       : `${formatJst(task.scheduledStartTime, 'HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}`,
     isAllDay ? null : `${task.estimateMinutes}分`,
-    isMeeting ? '会議' : null,
-    task.countsTowardWorkload ? null : '工数対象外',
+    task.external ? task.external.calendarName : isMeeting ? '会議' : null,
+    task.countsTowardWorkload || task.external ? null : '工数対象外',
   ]
     .filter(Boolean)
     .join('・');

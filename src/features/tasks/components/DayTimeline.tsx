@@ -6,10 +6,11 @@ import { TaskSource, type Task } from '@/features/tasks/types';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { layoutDayTimeline } from '@/features/tasks/dayTimelineLayout';
 import {
+  type EventTone,
   EVENT_TONES,
-  eventToneKey,
   isPastEvent,
   PAST_TEXT_OPACITY,
+  eventTone,
 } from '@/features/tasks/eventTone';
 import { CategoryChip } from './CategoryChip';
 
@@ -593,7 +594,7 @@ export function DayTimeline({
                 className="flex min-w-0 flex-1 flex-col gap-[2.5px] border-l border-[#222222] px-[2px] py-[2.5px]"
               >
                 {c.allDay.map((t) => {
-                  const tone = EVENT_TONES.meeting;
+                  const tone = eventTone(t);
                   const selected = t.taskId === selectedTaskId;
                   return (
                     <button
@@ -708,7 +709,7 @@ export function DayTimeline({
                         )}
                         {preview && preview.col === col ? (
                           <Ghost
-                            tone={previewTask ? EVENT_TONES[eventToneKey(previewTask)] : NEW_TONE}
+                            tone={previewTask ? eventTone(previewTask) : NEW_TONE}
                             title={previewTask?.taskName ?? '新規タスク'}
                             start={preview.start}
                             duration={preview.duration}
@@ -788,7 +789,7 @@ function Block({
   onPointerCancel,
   onClick,
 }: BlockProps) {
-  const tone = EVENT_TONES[eventToneKey(task)];
+  const tone = eventTone(task);
   const blockHeight = height - BLOCK_GAP_PX;
   const twoLine = blockHeight >= TWO_LINE_MIN_HEIGHT_PX;
   const textOpacity = isPastEvent(task, now) && !selected ? PAST_TEXT_OPACITY : 1;
@@ -905,7 +906,7 @@ function Ghost({
   duration,
   draft = false,
 }: {
-  tone: (typeof EVENT_TONES)[keyof typeof EVENT_TONES];
+  tone: EventTone;
   title: string;
   start: number;
   duration: number;

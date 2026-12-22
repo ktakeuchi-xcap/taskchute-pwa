@@ -21,6 +21,9 @@ import { useChangeTaskTime } from '@/features/tasks/hooks/useChangeTaskTime';
 import { useUIStore } from '@/store/uiStore';
 import { useWithoutPendingDeletes } from '@/features/tasks/hooks/useDeleteWithUndo';
 import { TaskActionSheet } from '@/features/tasks/components/TaskActionSheet';
+import { HeaderActions } from '@/components/HeaderSlot';
+import { useDisplayTasks } from '@/features/calendars/useCalendars';
+import { CalendarVisibilityMenu } from '@/features/calendars/CalendarVisibilityMenu';
 import { ViewToggle, type DayViewMode } from '@/features/tasks/components/ViewToggle';
 import { TaskList } from '@/features/tasks/components/TaskList';
 import { DayTimeline } from '@/features/tasks/components/DayTimeline';
@@ -76,7 +79,7 @@ function DayButton({ date, dateKey, active, dayMinutes, scaleMinutes, onSelect }
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
       className={cn(
-        'relative flex flex-1 flex-col items-center gap-1 rounded-md p-1 text-xs transition-colors hover:bg-accent',
+        'relative flex flex-1 flex-col items-center gap-1 rounded-md p-1 text-[11px] transition-colors hover:bg-accent',
         active && 'bg-accent',
         isOver && 'ring-1 ring-[#9a6cf0]',
       )}
@@ -189,8 +192,15 @@ export function UpcomingRoute() {
   );
   const scaleMinutes = Math.max(DAILY_CAPACITY_MINUTES, ...weekDayMinutes);
 
-  const selectedTasks = tasksByDay.get(selectedKey) ?? [];
-  const totalMinutes = sumEstimateMinutes(selectedTasks);
+  const selectedOwnTasks = tasksByDay.get(selectedKey) ?? [];
+  // The day's grid/list: hidden calendars removed, other Google calendars added (display only).
+  const now = useMemo(() => new Date(), [visibleTasks, selectedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const displayTasks = useDisplayTasks(visibleTasks, days, now);
+  const selectedTasks = useMemo(
+    () => displayTasks.filter((t) => formatJst(t.scheduledStartTime, 'yyyy-MM-dd') === selectedKey),
+    [displayTasks, selectedKey],
+  );
+  const totalMinutes = sumEstimateMinutes(selectedOwnTasks);
   const selectedPct = Math.round((totalMinutes / DAILY_CAPACITY_MINUTES) * 100);
   const selectedDate = days.find((d) => formatJst(d, 'yyyy-MM-dd') === selectedKey) ?? days[0]!;
   const selectedLabel = `${formatJst(selectedDate, 'M月d日')}（${WEEKDAY_JA[jstIsoDayOfWeek(selectedDate) % 7]}）`;
@@ -254,6 +264,9 @@ export function UpcomingRoute() {
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
+      <HeaderActions>
+        <CalendarVisibilityMenu />
+      </HeaderActions>
       <div className="flex h-full min-h-0 flex-col gap-3 p-4">
         <div className="flex flex-shrink-0 items-center justify-between">
           <button
@@ -267,7 +280,7 @@ export function UpcomingRoute() {
           <button
             type="button"
             onClick={() => goToWeek(0)}
-            className="text-xs font-medium text-foreground hover:text-primary"
+            className="text-[11px] font-medium text-foreground hover:text-primary"
           >
             {weekOffset === 0 ? `今週（${weekRangeLabel}）` : weekRangeLabel}
           </button>
@@ -299,15 +312,15 @@ export function UpcomingRoute() {
         </div>
 
         <div className="flex flex-shrink-0 items-baseline justify-between pt-1">
-          <h3 className="text-sm font-semibold">{selectedLabel}</h3>
-          {selectedTasks.length > 0 ? (
+          <h3 className="text-[12.5px] font-semibold">{selectedLabel}</h3>
+          {selectedOwnTasks.length > 0 ? (
             <p
               className={cn(
-                'text-xs',
+                'text-[11px]',
                 selectedPct > 100 ? 'text-destructive' : 'text-muted-foreground',
               )}
             >
-              {selectedTasks.length}件・合計{totalMinutes}分（{selectedPct}%）
+              {selectedOwnTasks.length}件・合計{totalMinutes}分（{selectedPct}%）
             </p>
           ) : null}
         </div>
@@ -315,11 +328,11 @@ export function UpcomingRoute() {
         <ViewToggle value={viewMode} onChange={setViewMode} />
 
         {tasksQuery.isLoading ? (
-          <div className="flex-shrink-0 rounded-lg border border-dashed border-border bg-card/40 p-6 text-center text-sm text-muted-foreground">
+          <div className="flex-shrink-0 rounded-lg border border-dashed border-border bg-card/40 p-6 text-center text-[12.5px] text-muted-foreground">
             読み込み中…
           </div>
         ) : tasksQuery.isError ? (
-          <div className="flex-shrink-0 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <div className="flex-shrink-0 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-[12.5px] text-destructive">
             タスクの読み込みに失敗しました：
             {tasksQuery.error instanceof Error ? tasksQuery.error.message : '不明なエラー'}
           </div>
@@ -358,7 +371,7 @@ export function UpcomingRoute() {
       </div>
 
       <TaskActionSheet
-        task={visibleTasks.find((t) => t.taskId === selection?.taskId) ?? null}
+        task={displayTasks.find((t) => t.taskId === selection?.taskId) ?? null}
         anchor={selection?.anchor ?? null}
         onClose={() => setSelection(null)}
       />
