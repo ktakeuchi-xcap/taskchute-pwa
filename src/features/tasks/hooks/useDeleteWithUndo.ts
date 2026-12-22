@@ -14,6 +14,20 @@ export function useDeleteWithUndo(): (task: Task) => void {
   );
 }
 
+/** Delete several at once (timeline multi-select); one undo restores them all. */
+export function useDeleteManyWithUndo(): (tasks: Task[]) => void {
+  const { mutate } = useDeleteTask();
+  const requestMany = usePendingDeleteStore((s) => s.requestMany);
+  return useCallback(
+    (tasks: Task[]) =>
+      requestMany(
+        tasks.map((t) => ({ taskId: t.taskId, taskName: t.taskName })),
+        (id) => mutate(id),
+      ),
+    [requestMany, mutate],
+  );
+}
+
 /** Hide tasks whose delete is pending undo. */
 export function useWithoutPendingDeletes(tasks: Task[] | undefined): Task[] {
   const pendingIds = usePendingDeleteStore((s) => s.pendingIds);

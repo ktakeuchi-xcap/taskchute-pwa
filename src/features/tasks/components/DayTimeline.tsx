@@ -13,6 +13,7 @@ import {
   eventTone,
 } from '@/features/tasks/eventTone';
 import { CategoryChip } from './CategoryChip';
+import { NAV_HEIGHT_PX } from '@/components/navHeight';
 
 /** A not-yet-created task's slot, drawn as a placeholder while its form is open. */
 export interface DraftSlot {
@@ -49,6 +50,8 @@ interface DayTimelineProps {
   overlay?: ReactNode;
   /** Shows the "JST ・ 火 [22]" row above the 終日 row (the 今日 tab; 予定 has its own week strip). */
   showDayHeader?: boolean;
+  /** Enables Delete / Backspace (and the bar's 削除) for several selected tasks. */
+  onDeleteTasks?: (tasks: Task[]) => void;
 }
 
 // Sizes measured from the calendar app this view follows (CSS px).
@@ -105,7 +108,7 @@ function formatMinutes(minutes: number): string {
 type ActiveKind = 'move' | 'resize-top' | 'resize-bottom' | 'create';
 
 interface Gesture {
-  kind: ActiveKind | 'pending' | 'create-pending';
+  kind: ActiveKind | 'pending' | 'create-pending' | 'marquee';
   /** null while creating. */
   task: Task | null;
   el: HTMLElement;
@@ -125,6 +128,16 @@ interface Preview {
   col: number;
   start: number;
   duration: number;
+  /** Moving one of several selected tasks: the others follow by the same days / minutes. */
+  group?: { dCol: number; dMin: number };
+}
+
+/** Shift + drag on empty grid: the selection rectangle, in viewport coordinates. */
+interface Marquee {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
 interface Swipe {
@@ -147,6 +160,10 @@ interface Swipe {
  * - drag a selected block's top/bottom edge to change its length;
  * - click or drag on empty grid to create a task there;
  * - swipe / trackpad-scroll sideways to move between days.
+ * - Shift + drag on empty grid draws a rectangle that selects every block it
+ *   touches (holding Shift shows a hint at the bottom); Shift + click adds
+ *   or removes one. Several selected move together when one is dragged,
+ *   and Delete / Backspace removes the own tasks among them (with undo).
  * Meetings follow their calendar and are never moved or resized here.
  *
  * Fills whatever height its parent gives it (h-full); the ruled grid
@@ -163,6 +180,7 @@ export function DayTimeline({
   onShiftDays,
   overlay,
   showDayHeader = false,
+  onDeleteTasks,
 }: DayTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
@@ -171,6 +189,16 @@ export function DayTimeline({
   // swallow that one click so finishing a drag doesn't also select.
   const suppressClickRef = useRef(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  // Several selected blocks (Shift + click / Shift + drag). One plain
+  // selection stays with the parent (selectedTaskId) and its detail panel.
+  const [multiIds, setMultiIds] = useState<ReadonlySet<string>>(() => new Set());
+  const multiRef = useRef(multiIds);
+  const setMulti = (ids: ReadonlySet<string>) => {
+    multiRef.current = ids;
+    setMultiIds(ids);
+  };
+  const [marquee, setMarquee] = useState<Marquee | null>(null);
+  const [shiftHeld, setShiftHeld] = useState(false);
   const previewRef = useRef<Preview | null>(null);
   const showPreview = (p: Preview | null) => {
     previewRef.current = p;
@@ -190,6 +218,37 @@ export function DayTimeline({
     const id = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const isTyping = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+    const onDown = (e: KeyboardEvent) => {
+      if (e.key === 'Shift' && !isTyping(e.target)) setShiftHeld(true);
+      const ids = multiRef.current;
+      if (ids.size < 2 || isTyping(e.target)) return;
+      if (e.key === 'Escape') {
+        setMulti(new Set());
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && onDeleteTasks) {
+        e.preventDefault();
+        const own = deletableOf(tasks, ids);
+        if (own.length > 0) onDeleteTasks(own);
+        setMulti(new Set());
+      }
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') setShiftHeld(false);
+    };
+    const reset = () => setShiftHeld(false);
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', reset);
+    };
+  }, [tasks, onDeleteTasks]);
 
   const n = dates.length;
   const peek = onShiftDays ? 1 : 0;
@@ -405,7 +464,7 @@ export function DayTimeline({
     task: Task,
     renderCol: number,
   ) => {
-    if (e.button !== 0 || !isEditable(task, renderCol)) return;
+    if (e.button !== 0 || e.shiftKey || !isEditable(task, renderCol)) return;
     // Mouse: no text selection / native drag while dragging a block.
     if (e.pointerType === 'mouse') e.preventDefault();
     const edge = (e.target as HTMLElement).dataset.edge as 'top' | 'bottom' | undefined;
@@ -426,10 +485,23 @@ export function DayTimeline({
   };
 
   const handleColumnPointerDown = (e: React.PointerEvent<HTMLElement>, renderCol: number) => {
-    if (e.button !== 0 || !onCreate) return;
+    if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('[data-block]')) return; // a block handles its own
     const col = renderCol - peek;
     if (col < 0 || col >= n) return;
+    if (e.shiftKey && e.pointerType === 'mouse') {
+      // Shift + drag: draw a rectangle; every block it touches gets selected.
+      e.preventDefault();
+      beginGesture(e, { kind: 'marquee', task: null, origCol: col, origStart: 0, origDuration: 0 });
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // pointer already gone
+      }
+      setMarquee({ x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY });
+      return;
+    }
+    if (!onCreate) return;
     if (e.pointerType === 'mouse') e.preventDefault();
     const rect = e.currentTarget.getBoundingClientRect();
     const start = clamp(
@@ -456,6 +528,18 @@ export function DayTimeline({
     if (!g || g.pointerId !== e.pointerId || g.el !== e.currentTarget) return;
     const dx = e.clientX - g.x0;
     const dy = e.clientY - g.y0;
+    if (g.kind === 'marquee') {
+      const m = { x0: g.x0, y0: g.y0, x1: e.clientX, y1: e.clientY };
+      setMarquee(m);
+      setMulti(blocksIn(m));
+      const scroller = scrollRef.current;
+      if (scroller) {
+        const r = scroller.getBoundingClientRect();
+        if (e.clientY < r.top + AUTOSCROLL_EDGE_PX) scroller.scrollTop -= 8;
+        else if (e.clientY > r.bottom - AUTOSCROLL_EDGE_PX) scroller.scrollTop += 8;
+      }
+      return;
+    }
     if (g.kind === 'pending' || g.kind === 'create-pending') {
       if (g.pointerType !== 'mouse') {
         if (Math.hypot(dx, dy) > 8) cancelPending(); // it's a scroll or swipe
@@ -507,7 +591,14 @@ export function DayTimeline({
         MAX_DURATION,
       );
     }
-    showPreview({ taskId: g.task?.taskId ?? null, col, start, duration });
+    const group =
+      g.kind === 'move' &&
+      g.task &&
+      multiRef.current.size > 1 &&
+      multiRef.current.has(g.task.taskId)
+        ? { dCol: col - g.origCol, dMin: start - g.origStart }
+        : undefined;
+    showPreview({ taskId: g.task?.taskId ?? null, col, start, duration, group });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
@@ -516,9 +607,26 @@ export function DayTimeline({
     if (g.holdTimer != null) window.clearTimeout(g.holdTimer);
     gestureRef.current = null;
     if (g.kind === 'pending') return; // a plain click on a block — handled by onClick
+    if (g.kind === 'marquee') {
+      setMarquee(null);
+      const ids = multiRef.current;
+      if (ids.size === 1) {
+        // Just one: an ordinary selection, with its detail panel.
+        const id = [...ids][0]!;
+        const task = tasks.find((t) => t.taskId === id);
+        const el = blockElement(id);
+        setMulti(new Set());
+        if (task) onSelectTask?.(task, el?.getBoundingClientRect() ?? null);
+      } else if (ids.size > 1) {
+        onSelectTask?.(null, null);
+      }
+      return;
+    }
     if (g.kind === 'create-pending') {
       // A plain click on empty grid: clear a selection first, otherwise create.
-      if (selectedTaskId) {
+      if (multiRef.current.size > 0) {
+        setMulti(new Set());
+      } else if (selectedTaskId) {
         onSelectTask?.(null, null);
       } else {
         const start = Math.min(g.origStart, DAY_MINUTES - CLICK_CREATE_MINUTES);
@@ -538,9 +646,61 @@ export function DayTimeline({
       return;
     }
     const changed = p.col !== g.origCol || p.start !== g.origStart || p.duration !== g.origDuration;
+    if (changed && g.task && p.group) {
+      // Several selected: every movable one shifts by the same days / minutes.
+      for (const t of groupMembers(multiRef.current)) {
+        const start = clamp(
+          minutesOfDay(t.scheduledStartTime) + p.group.dMin,
+          0,
+          DAY_MINUTES - t.estimateMinutes,
+        );
+        onChangeTime?.(
+          t,
+          dateAtMinutes(addDays(t.scheduledStartTime, p.group.dCol), start),
+          t.estimateMinutes,
+        );
+      }
+      return;
+    }
     if (changed && g.task) {
       onChangeTime?.(g.task, dateAtMinutes(dates[p.col]!, p.start), p.duration);
     }
+  };
+
+  // ---- multi-selection ---------------------------------------------------
+
+  const blockElement = (taskId: string) =>
+    clipRef.current?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(taskId)}"]`) ?? null;
+
+  /** Blocks whose on-screen box touches the rectangle. */
+  const blocksIn = (m: Marquee): Set<string> => {
+    const left = Math.min(m.x0, m.x1);
+    const right = Math.max(m.x0, m.x1);
+    const top = Math.min(m.y0, m.y1);
+    const bottom = Math.max(m.y0, m.y1);
+    const hits = new Set<string>();
+    clipRef.current?.querySelectorAll<HTMLElement>('[data-task-id]').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.right >= left && r.left <= right && r.bottom >= top && r.top <= bottom) {
+        hits.add(el.dataset.taskId!);
+      }
+    });
+    return hits;
+  };
+
+  /** Selected tasks that can be moved (own tasks, editable calendar events). */
+  const groupMembers = (ids: ReadonlySet<string>) =>
+    tasks.filter(
+      (t) =>
+        ids.has(t.taskId) &&
+        !isAllDayMeeting(t) &&
+        (t.external ? t.external.writable : t.source !== TaskSource.Meeting),
+    );
+
+  const deleteSelected = () => {
+    const own = deletableOf(tasks, multiRef.current);
+    if (own.length > 0) onDeleteTasks?.(own);
+    setMulti(new Set());
   };
 
   const handlePointerCancel = () => {
@@ -556,6 +716,26 @@ export function DayTimeline({
       suppressClickRef.current = false;
       return;
     }
+    if (e.shiftKey) {
+      // Shift + click adds / removes a block (the plain selection joins in).
+      const next = new Set(multiRef.current);
+      if (next.size === 0 && selectedTaskId) next.add(selectedTaskId);
+      if (next.has(task.taskId)) next.delete(task.taskId);
+      else next.add(task.taskId);
+      if (next.size >= 2) {
+        setMulti(next);
+        onSelectTask?.(null, null);
+      } else {
+        setMulti(new Set());
+        const only = tasks.find((t) => next.has(t.taskId)) ?? null;
+        onSelectTask?.(
+          only,
+          only ? (blockElement(only.taskId)?.getBoundingClientRect() ?? null) : null,
+        );
+      }
+      return;
+    }
+    if (multiRef.current.size > 0) setMulti(new Set());
     onSelectTask?.(task, e.currentTarget.getBoundingClientRect());
   };
 
@@ -578,6 +758,25 @@ export function DayTimeline({
   );
 
   const previewTask = preview?.taskId ? tasks.find((t) => t.taskId === preview.taskId) : null;
+
+  /** While several selected tasks move: where the others (not the one under the pointer) land in a column. */
+  const groupGhosts = (col: number) => {
+    const g = preview?.group;
+    if (!g || col < 0 || col >= dates.length) return [];
+    const key = dayKeyOf(dates[col]!);
+    return groupMembers(multiIds)
+      .filter((t) => t.taskId !== preview.taskId)
+      .filter((t) => dayKeyOf(addDays(t.scheduledStartTime, g.dCol)) === key)
+      .map((t) => ({
+        task: t,
+        start: clamp(
+          minutesOfDay(t.scheduledStartTime) + g.dMin,
+          0,
+          DAY_MINUTES - t.estimateMinutes,
+        ),
+      }));
+  };
+  const selectedCount = multiIds.size;
   const draftKey = draft ? dayKeyOf(draft.startTime) : null;
 
   return (
@@ -718,9 +917,13 @@ export function DayTimeline({
                               nestLevel={nestLevel}
                               stackOrder={stackOrder}
                               now={now}
-                              selected={task.taskId === selectedTaskId}
+                              selected={task.taskId === selectedTaskId || multiIds.has(task.taskId)}
                               editable={isEditable(task, renderCol)}
-                              dimmedForDrag={!!preview && preview.taskId === task.taskId}
+                              dimmedForDrag={
+                                !!preview &&
+                                (preview.taskId === task.taskId ||
+                                  (!!preview.group && multiIds.has(task.taskId)))
+                              }
                               onPointerDown={(e) => handleBlockPointerDown(e, task, renderCol)}
                               onPointerMove={handlePointerMove}
                               onPointerUp={handlePointerUp}
@@ -737,6 +940,17 @@ export function DayTimeline({
                             duration={preview.duration}
                           />
                         ) : null}
+                        {preview?.group
+                          ? groupGhosts(col).map((gh) => (
+                              <Ghost
+                                key={gh.task.taskId}
+                                tone={eventTone(gh.task)}
+                                title={gh.task.taskName}
+                                start={gh.start}
+                                duration={gh.task.estimateMinutes}
+                              />
+                            ))
+                          : null}
                         {!preview && draft && draftKey === c.key ? (
                           <Ghost
                             tone={NEW_TONE}
@@ -767,8 +981,59 @@ export function DayTimeline({
         </div>
         {overlay}
       </div>
+      {marquee ? (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed z-40 rounded-[3px] border border-[#2783de] bg-[#2783de]/15"
+          style={{
+            left: Math.min(marquee.x0, marquee.x1),
+            top: Math.min(marquee.y0, marquee.y1),
+            width: Math.abs(marquee.x1 - marquee.x0),
+            height: Math.abs(marquee.y1 - marquee.y0),
+          }}
+        />
+      ) : null}
+      {selectedCount >= 2 ? (
+        <div
+          role="toolbar"
+          aria-label="複数選択"
+          className="fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-md border border-[#333333] bg-[#252525] py-1 pl-3 pr-1 text-[11px] text-[#d4d4d4] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
+          style={{ bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 12}px)` }}
+        >
+          <span className="mr-1 tabular-nums">{selectedCount}件を選択中</span>
+          {onDeleteTasks ? (
+            <button
+              type="button"
+              className="rounded px-2 py-0.5 text-[#e5736b] hover:bg-[#2f2f2f]"
+              onClick={() => deleteSelected()}
+            >
+              削除
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="rounded px-2 py-0.5 hover:bg-[#2f2f2f]"
+            onClick={() => setMulti(new Set())}
+          >
+            解除
+          </button>
+        </div>
+      ) : shiftHeld ? (
+        <div
+          role="status"
+          className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2 rounded-md border border-[#333333] bg-[#252525] px-3 py-1 text-[11px] text-[#d4d4d4] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
+          style={{ bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 12}px)` }}
+        >
+          ドラッグして複数のイベントを選択できます
+        </div>
+      ) : null}
     </div>
   );
+}
+
+/** Of several selected, the ones Delete removes: own tasks (not calendar events). */
+function deletableOf(tasks: Task[], ids: ReadonlySet<string>): Task[] {
+  return tasks.filter((t) => ids.has(t.taskId) && t.source !== TaskSource.Meeting && !t.external);
 }
 
 /** A slot being drawn / waiting for its form: same gray as a not-started task. */
@@ -826,6 +1091,7 @@ function Block({
   return (
     <div
       data-block
+      data-task-id={task.taskId}
       role="button"
       tabIndex={0}
       aria-label={`${task.taskName} ${range}`}
