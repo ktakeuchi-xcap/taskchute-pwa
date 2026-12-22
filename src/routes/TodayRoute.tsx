@@ -92,6 +92,7 @@ export function TodayRoute() {
   const setDays = useUIStore((s) => s.setTodayDays);
   const addSheetOpen = useUIStore((s) => s.addSheetOpen);
   const addPrefill = useUIStore((s) => s.addPrefill);
+  const setAddSheetOpen = useUIStore((s) => s.setAddSheetOpen);
   const openAddSheetWith = useUIStore((s) => s.openAddSheetWith);
   const changeTaskTime = useChangeTaskTime();
   const [dayOffset, setDayOffset] = useState(0);
@@ -236,7 +237,11 @@ export function TodayRoute() {
             tasks={tasks}
             showDayHeader
             selectedTaskId={selection?.taskId ?? null}
-            onSelectTask={(t, anchor) => setSelection(t ? { taskId: t.taskId, anchor } : null)}
+            onSelectTask={(t, anchor) => {
+              // Picking a block discards an unsaved new-task slot, as in the calendar.
+              if (t && addSheetOpen) setAddSheetOpen(false);
+              setSelection(t ? { taskId: t.taskId, anchor } : null);
+            }}
             onChangeTime={changeTaskTime}
             onCreate={(slot) => {
               setSelection(null);

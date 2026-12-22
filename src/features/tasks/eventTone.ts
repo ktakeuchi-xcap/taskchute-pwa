@@ -1,11 +1,10 @@
 import { TaskSource, TaskStatus, type Task } from './types';
 
 /**
- * Colors for a task/meeting block on the dark day view. Each tone mirrors
- * the color the same event carries in the user's Google Calendar (the
- * Taskchute calendar colors events by status — not started purple, in
- * progress yellow, done green — and meetings show in the meeting
- * calendar's brown), so a block reads the same here as it does there.
+ * Colors for a task/meeting block on the dark day view, by status: not
+ * started is a neutral gray (most of the day's blocks, so it stays quiet),
+ * in progress yellow, done green, and meetings the meeting calendar's
+ * brown. Display only — the colors written to Google Calendar are unchanged.
  *
  * Values are measured from the calendar app this UI follows: a dark fill,
  * a brighter 3.5px strip on the left edge, a near-white title and a
@@ -22,11 +21,11 @@ export interface EventTone {
 
 export const EVENT_TONES = {
   notStarted: {
-    fill: '#463b60',
-    bar: '#9a6cf0',
-    title: '#fdf6fe',
-    sub: '#a393cb',
-    selectedText: '#ffffff',
+    fill: '#373737',
+    bar: '#8c8c8c',
+    title: '#ebebeb',
+    sub: '#9b9b9b',
+    selectedText: '#191919',
   },
   inProgress: {
     fill: '#594a1f',

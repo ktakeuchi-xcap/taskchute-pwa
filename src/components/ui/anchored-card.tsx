@@ -1,15 +1,25 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 interface AnchoredCardProps {
-  /** On-screen rect of the thing the panel belongs to (e.g. the selected block). */
-  anchor: DOMRect;
+  /**
+   * On-screen rect of the thing the panel belongs to (e.g. the selected
+   * block), or a function that measures it after render (e.g. a draft slot's
+   * placeholder that is drawn in the same render as the panel).
+   */
+  anchor: DOMRect | (() => DOMRect | null);
+  /** Re-places the panel when this changes (e.g. the draft slot moved). */
+  layoutKey?: unknown;
   onClose: () => void;
   /** Accessible name of the panel. */
   label: string;
   children: ReactNode;
 }
 
-const PANEL_WIDTH = 300;
+/**
+ * Sized so the panel matches the desktop calendar's own at 90% browser zoom
+ * when this app is at 100% (its 300px panel × 0.9).
+ */
+const PANEL_WIDTH = 270;
 const MARGIN = 8;
 
 /**
@@ -20,12 +30,24 @@ const MARGIN = 8;
  * outside, except inside the time grid, which decides itself what a click
  * there means (select another / deselect / create).
  */
-export function AnchoredCard({ anchor, onClose, label, children }: AnchoredCardProps) {
+export function AnchoredCard({
+  anchor: anchorProp,
+  layoutKey,
+  onClose,
+  label,
+  children,
+}: AnchoredCardProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const anchor = typeof anchorProp === 'function' ? anchorProp() : anchorProp;
+    if (!anchor) {
+      el.style.visibility = 'hidden';
+      return;
+    }
+    el.style.visibility = '';
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const width = Math.min(PANEL_WIDTH, vw - MARGIN * 2);
@@ -40,7 +62,7 @@ export function AnchoredCard({ anchor, onClose, label, children }: AnchoredCardP
     const height = el.offsetHeight;
     const top = Math.min(Math.max(MARGIN, anchor.top - 48), vh - MARGIN - height);
     el.style.top = `${Math.max(MARGIN, top)}px`;
-  }, [anchor]);
+  }, [anchorProp, layoutKey]);
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -52,7 +52,7 @@ function formatHoursMinutes(minutes: number): string {
 /** One hue for magnitude; each 案件 is identified by its tag, not the bar color. */
 const MONTH_BAR_COLOR = '#5b9cf0';
 
-/** 12.5h — compact form for the per-案件 rows (exact h/m is in the row's detail). */
+/** 12.5h — compact form for the month's totals (exact h/m is in each row's detail). */
 function formatHoursShort(minutes: number): string {
   const h = Math.round((minutes / 60) * 10) / 10;
   return `${h}h`;
@@ -458,11 +458,13 @@ export function DashboardRoute() {
                           }}
                         />
                       </span>
-                      <span className="w-[84px] text-right text-[12px] tabular-nums">
-                        <span className="text-[#ececec]">{formatHoursShort(c.actualMinutes)}</span>
+                      <span className="whitespace-nowrap text-right text-[12px] tabular-nums">
+                        <span className="text-[#ececec]">
+                          {toPersonMonths(c.actualMinutes).toFixed(2)}
+                        </span>
                         <span className="text-muted-foreground">
                           {' '}
-                          / {formatHoursShort(c.estimatedMinutes)}
+                          / {formatPersonMonths(c.estimatedMinutes)}
                         </span>
                       </span>
                     </button>

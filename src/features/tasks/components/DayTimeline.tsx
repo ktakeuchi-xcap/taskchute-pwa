@@ -17,6 +17,8 @@ import { CategoryChip } from './CategoryChip';
 export interface DraftSlot {
   startTime: Date;
   estimateMinutes: number;
+  /** What has been typed so far in the slot's form, shown on the placeholder. */
+  taskName?: string;
 }
 
 interface DayTimelineProps {
@@ -715,9 +717,10 @@ export function DayTimeline({
                         {!preview && draft && draftKey === c.key ? (
                           <Ghost
                             tone={NEW_TONE}
-                            title="新規タスク"
+                            title={draft.taskName?.trim() || '新規タスク'}
                             start={minutesOfDay(draft.startTime)}
                             duration={draft.estimateMinutes}
+                            draft
                           />
                         ) : null}
                       </div>
@@ -745,7 +748,7 @@ export function DayTimeline({
   );
 }
 
-/** A slot being drawn / waiting for its form: same purple as a not-started task. */
+/** A slot being drawn / waiting for its form: same gray as a not-started task. */
 const NEW_TONE = EVENT_TONES.notStarted;
 
 interface BlockProps {
@@ -900,17 +903,21 @@ function Ghost({
   title,
   start,
   duration,
+  draft = false,
 }: {
   tone: (typeof EVENT_TONES)[keyof typeof EVENT_TONES];
   title: string;
   start: number;
   duration: number;
+  /** Marks the open draft's placeholder, which its side panel opens beside. */
+  draft?: boolean;
 }) {
   const top = (start / 60) * HOUR_HEIGHT_PX;
   const height = Math.max(MIN_BLOCK_HEIGHT_PX, (duration / 60) * HOUR_HEIGHT_PX);
   return (
     <div
       aria-hidden
+      data-draft-ghost={draft ? '' : undefined}
       className="pointer-events-none absolute inset-x-0 z-20 overflow-hidden rounded shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
       style={{ top: `${top + 0.5}px`, height: `${height - BLOCK_GAP_PX}px`, background: tone.bar }}
     >

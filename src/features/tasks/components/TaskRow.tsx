@@ -82,12 +82,10 @@ export function TaskRow({
         </span>
         <div className="min-w-0 flex-1">
           <div
-            className="flex min-w-0 items-center text-[12px] font-medium"
+            className="flex min-w-0 items-center text-[10.5px] font-medium"
             style={{ color: tone.title }}
           >
-            {task.category ? (
-              <CategoryChip name={task.category} size="md" className="mr-1.5" />
-            ) : null}
+            {task.category ? <CategoryChip name={task.category} className="mr-1" /> : null}
             <span className={cn('truncate', task.status === TaskStatus.Done && 'line-through')}>
               {task.taskName}
             </span>

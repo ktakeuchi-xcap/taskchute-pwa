@@ -139,8 +139,8 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
   return (
     <div className="flex min-h-0 flex-col">
       {/* ヘッダー：種別 / ⋯ / × */}
-      <div className="flex h-10 flex-shrink-0 items-center justify-between pl-3.5 pr-1">
-        <span className="text-[12px] font-medium text-[#a3a3a3]">
+      <div className="flex h-9 flex-shrink-0 items-center justify-between pl-3 pr-1">
+        <span className="text-[11.5px] font-medium text-[#a3a3a3]">
           {isMeeting ? '会議' : 'タスク'}
         </span>
         <div className="relative flex items-center" ref={menuRef}>
@@ -149,22 +149,22 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
             aria-label="その他の操作"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((v) => !v)}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[#7f7f7f] hover:bg-[#2f2f2f] hover:text-[#d4d4d4]"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-[#7f7f7f] hover:bg-[#2f2f2f] hover:text-[#d4d4d4]"
           >
-            <MoreHorizontal className="h-4 w-4" />
+            <MoreHorizontal className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
             aria-label="閉じる"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[#7f7f7f] hover:bg-[#2f2f2f] hover:text-[#d4d4d4]"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-[#7f7f7f] hover:bg-[#2f2f2f] hover:text-[#d4d4d4]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
           {menuOpen ? (
             <div
               role="menu"
-              className="absolute right-8 top-9 z-10 w-max min-w-[180px] rounded-md border border-[#303030] bg-[#2a2a2a] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+              className="absolute right-7 top-8 z-10 w-max min-w-[165px] rounded-md border border-[#303030] bg-[#2a2a2a] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
             >
               {menuItems.map((item) => (
                 <button
@@ -176,7 +176,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
                     item.onClick();
                   }}
                   className={cn(
-                    'flex h-8 w-full items-center gap-2 whitespace-nowrap rounded px-2 text-left text-[12.5px] hover:bg-[#353535]',
+                    'flex h-7 w-full items-center gap-2 whitespace-nowrap rounded px-2 text-left text-[11.5px] hover:bg-[#353535]',
                     item.danger ? 'text-[#df6057]' : 'text-[#d4d4d4]',
                   )}
                 >
@@ -191,9 +191,9 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-2">
         {/* タイトル */}
-        <div className="px-3.5 pb-2.5 pt-0.5">
+        <div className="px-3 pb-2 pt-0.5">
           {isMeeting ? (
-            <h2 className="break-words text-[16px] font-semibold leading-snug text-[#ececec]">
+            <h2 className="break-words text-[14.5px] font-semibold leading-snug text-[#ececec]">
               {task.taskName}
             </h2>
           ) : (
@@ -213,13 +213,13 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
                   (e.target as HTMLTextAreaElement).blur();
                 }
               }}
-              className="w-full resize-none rounded bg-transparent text-[16px] font-semibold leading-snug text-[#ececec] outline-none [field-sizing:content] hover:bg-[#2a2a2a] focus:bg-[#2a2a2a]"
+              className="w-full resize-none rounded bg-transparent text-[14.5px] font-semibold leading-snug text-[#ececec] outline-none [field-sizing:content] hover:bg-[#2a2a2a] focus:bg-[#2a2a2a]"
             />
           )}
         </div>
 
         {mode === 'edit' ? (
-          <div className="border-t border-[#303030] px-3.5 pt-3">
+          <div className="border-t border-[#303030] px-3 pt-3 [zoom:0.9]">
             <EditTaskForm
               task={task}
               onCancel={() => setMode('view')}
@@ -227,7 +227,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
             />
           </div>
         ) : mode === 'category' ? (
-          <div className="border-t border-[#303030] px-3.5 pt-3">
+          <div className="border-t border-[#303030] px-3 pt-3 [zoom:0.9]">
             <SetMeetingCategoryForm
               task={task}
               onCancel={() => setMode('view')}
@@ -235,7 +235,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
             />
           </div>
         ) : mode === 'workload' ? (
-          <div className="border-t border-[#303030] px-3.5 pt-3">
+          <div className="border-t border-[#303030] px-3 pt-3 [zoom:0.9]">
             <SetMeetingWorkloadForm
               task={task}
               onCancel={() => setMode('view')}
@@ -246,7 +246,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
           <>
             <Section>
               <Row
-                icon={<Clock className="h-4 w-4" />}
+                icon={<Clock className="h-3.5 w-3.5" />}
                 onClick={isMeeting ? undefined : () => setMode('edit')}
               >
                 {isAllDay ? (
@@ -254,7 +254,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
                 ) : (
                   <span className="flex items-center gap-2 tabular-nums">
                     {formatJst(task.scheduledStartTime, 'HH:mm')}
-                    <ArrowRight className="h-3.5 w-3.5 text-[#7f7f7f]" />
+                    <ArrowRight className="h-3 w-3 text-[#7f7f7f]" />
                     {formatJst(task.scheduledEndTime, 'HH:mm')}
                     <span className="text-[#7f7f7f]">{formatDuration(task.estimateMinutes)}</span>
                   </span>
@@ -266,12 +266,12 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
             </Section>
 
             <Section>
-              <Row icon={<CircleDot className="h-4 w-4" />}>
+              <Row icon={<CircleDot className="h-3.5 w-3.5" />}>
                 <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5">
                     <span
                       aria-hidden
-                      className="h-2 w-2 rounded-full"
+                      className="h-[7px] w-[7px] rounded-full"
                       style={{ background: tone.bar }}
                     />
                     {isMeeting
@@ -304,7 +304,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
                 </span>
               </Row>
               <Row
-                icon={<Tag className="h-4 w-4" />}
+                icon={<Tag className="h-3.5 w-3.5" />}
                 onClick={() => setMode(isMeeting ? 'category' : 'edit')}
               >
                 {task.category ? (
@@ -314,7 +314,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
                 )}
               </Row>
               <Row
-                icon={<Scale className="h-4 w-4" />}
+                icon={<Scale className="h-3.5 w-3.5" />}
                 onClick={
                   isMeeting && !isAllDay
                     ? () => setMode('workload')
@@ -332,18 +332,18 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
             </Section>
 
             <Section last>
-              <Row icon={<CalendarDays className="h-4 w-4" />}>
+              <Row icon={<CalendarDays className="h-3.5 w-3.5" />}>
                 <span className="flex items-center gap-2">
                   <span
                     aria-hidden
-                    className="h-3 w-3 rounded-[3px]"
+                    className="h-2.5 w-2.5 rounded-[3px]"
                     style={{ background: tone.bar }}
                   />
                   {isMeeting ? '会議カレンダー' : 'TaskChute'}
                 </span>
               </Row>
               {isMeeting ? (
-                <p className="px-3.5 pb-1 pl-[42px] text-[11px] leading-relaxed text-[#7f7f7f]">
+                <p className="pb-1 pl-[38px] pr-3 text-[10.5px] leading-relaxed text-[#7f7f7f]">
                   会議はカレンダーの予定どおりに自動で開始・終了します
                 </p>
               ) : null}
@@ -356,7 +356,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
 }
 
 function Section({ children }: { children: ReactNode; last?: boolean }) {
-  return <div className="border-t border-[#303030] py-1.5">{children}</div>;
+  return <div className="border-t border-[#303030] py-1">{children}</div>;
 }
 
 function Row({
@@ -370,18 +370,18 @@ function Row({
 }) {
   const content = (
     <>
-      <span className="flex w-4 flex-shrink-0 justify-center text-[#7f7f7f]">{icon}</span>
-      <span className="flex min-w-0 flex-1 items-center text-[13px] text-[#d4d4d4]">
+      <span className="flex w-3.5 flex-shrink-0 justify-center text-[#7f7f7f]">{icon}</span>
+      <span className="flex min-w-0 flex-1 items-center text-[12px] text-[#d4d4d4]">
         {children}
       </span>
     </>
   );
-  const cls = 'mx-1.5 flex min-h-[32px] items-center gap-3 rounded-md px-2 text-left';
+  const cls = 'mx-1 flex min-h-[28px] items-center gap-2.5 rounded-md px-2 text-left';
   return onClick ? (
     <button
       type="button"
       onClick={onClick}
-      className={cn(cls, 'w-[calc(100%-12px)] hover:bg-[#2f2f2f]')}
+      className={cn(cls, 'w-[calc(100%-8px)] hover:bg-[#2f2f2f]')}
     >
       {content}
     </button>
@@ -404,7 +404,7 @@ function PanelButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="h-[26px] rounded-md bg-[#e6e6e6] px-3 text-[12px] font-semibold text-[#191919] hover:bg-white disabled:opacity-60"
+      className="h-6 rounded-md bg-[#e6e6e6] px-2.5 text-[11px] font-semibold text-[#191919] hover:bg-white disabled:opacity-60"
     >
       {children}
     </button>

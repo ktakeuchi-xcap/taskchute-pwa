@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { AnchoredCard } from '@/components/ui/anchored-card';
+import { usePrefersPointer } from '@/hooks/usePrefersPointer';
+import { NewTaskPanel } from '@/features/tasks/components/NewTaskPanel';
 import { useUIStore } from '@/store/uiStore';
 import { AddTaskForm } from '@/features/tasks/components/AddTaskForm';
 import { AddWaitingForm } from '@/features/waiting/components/AddWaitingForm';
@@ -23,8 +26,26 @@ export function AddSheet() {
   const open = useUIStore((s) => s.addSheetOpen);
   const setOpen = useUIStore((s) => s.setAddSheetOpen);
   const prefill = useUIStore((s) => s.addPrefill);
+  const setPrefill = useUIStore((s) => s.setAddPrefill);
+  const prefillSeq = useUIStore((s) => s.addPrefillSeq);
+  const finePointer = usePrefersPointer();
   const [kind, setKind] = useState<AddKind>('task');
   const close = () => setOpen(false);
+
+  // A slot picked on the grid with a mouse: a side panel beside its
+  // placeholder, as a desktop calendar opens a new event. Touch keeps the sheet.
+  if (open && prefill && finePointer) {
+    return (
+      <AnchoredCard
+        anchor={() => document.querySelector('[data-draft-ghost]')?.getBoundingClientRect() ?? null}
+        layoutKey={`${prefill.startTime.getTime()}-${prefill.estimateMinutes}`}
+        onClose={close}
+        label="新規タスク"
+      >
+        <NewTaskPanel key={prefillSeq} slot={prefill} onChangeSlot={setPrefill} onClose={close} />
+      </AnchoredCard>
+    );
+  }
   // A slot picked on the time grid is always a task.
   const shownKind: AddKind = prefill ? 'task' : kind;
   const current = KINDS.find((k) => k.id === shownKind)!;

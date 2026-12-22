@@ -17,6 +17,13 @@ function readTodayDays(): number {
   }
 }
 
+/** A slot picked on the time grid for a new task (plus the name typed so far). */
+export interface AddPrefill {
+  startTime: Date;
+  estimateMinutes: number;
+  taskName?: string;
+}
+
 interface UIState {
   currentTab: Tab;
   setTab: (tab: Tab) => void;
@@ -24,8 +31,12 @@ interface UIState {
   addSheetOpen: boolean;
   setAddSheetOpen: (open: boolean) => void;
   /** Start time / estimate picked on the time grid for the next new task (null = form defaults). */
-  addPrefill: { startTime: Date; estimateMinutes: number } | null;
-  openAddSheetWith: (prefill: { startTime: Date; estimateMinutes: number }) => void;
+  addPrefill: AddPrefill | null;
+  /** Bumped each time a new slot is picked (a fresh form), not when the open one is edited. */
+  addPrefillSeq: number;
+  openAddSheetWith: (prefill: AddPrefill) => void;
+  /** Updates the open slot as its form is edited, so the grid's placeholder follows. */
+  setAddPrefill: (prefill: AddPrefill) => void;
   todayView: TodayView;
   setTodayView: (view: TodayView) => void;
   /** How many day columns the 今日 tab's time grid shows (number keys 1–9). Kept per browser. */
@@ -40,7 +51,10 @@ export const useUIStore = create<UIState>((set) => ({
   setAddSheetOpen: (open) =>
     set(open ? { addSheetOpen: true } : { addSheetOpen: false, addPrefill: null }),
   addPrefill: null,
-  openAddSheetWith: (prefill) => set({ addSheetOpen: true, addPrefill: prefill }),
+  addPrefillSeq: 0,
+  openAddSheetWith: (prefill) =>
+    set((s) => ({ addSheetOpen: true, addPrefill: prefill, addPrefillSeq: s.addPrefillSeq + 1 })),
+  setAddPrefill: (prefill) => set({ addPrefill: prefill }),
   todayView: 'timeline',
   setTodayView: (view) => set({ todayView: view }),
   todayDays: readTodayDays(),
