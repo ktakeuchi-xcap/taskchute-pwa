@@ -19,7 +19,10 @@ export function ViewToggle({ value, onChange, className }: ViewToggleProps) {
     <div
       role="tablist"
       aria-label="表示の切り替え"
-      className={cn('flex h-[27px] flex-shrink-0 rounded-md border border-border bg-[#262626] p-[2px]', className)}
+      className={cn(
+        'flex h-[27px] flex-shrink-0 rounded-md border border-border bg-[#262626] p-[2px]',
+        className,
+      )}
     >
       {OPTIONS.map((o) => (
         <button
@@ -31,7 +34,9 @@ export function ViewToggle({ value, onChange, className }: ViewToggleProps) {
           className={cn(
             'relative flex-1 rounded-[4px] px-2.5 text-[12px] font-medium transition-colors',
             "before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
-            value === o.value ? 'bg-[#3a3a3a] text-[#e6e6e6]' : 'text-[#7f7f7f] hover:text-[#d4d4d4]',
+            value === o.value
+              ? 'bg-[#3a3a3a] text-[#e6e6e6]'
+              : 'text-[#7f7f7f] hover:text-[#d4d4d4]',
           )}
         >
           {o.label}

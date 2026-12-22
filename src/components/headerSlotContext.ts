@@ -7,4 +7,8 @@ export interface HeaderSlotElements {
 }
 
 /** AppShell's header slot elements, filled by the active tab via HeaderSlot.tsx. */
-export const HeaderSlotContext = createContext<HeaderSlotElements>({ title: null, actions: null, aside: null });
+export const HeaderSlotContext = createContext<HeaderSlotElements>({
+  title: null,
+  actions: null,
+  aside: null,
+});

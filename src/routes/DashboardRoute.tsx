@@ -169,7 +169,6 @@ export function DashboardRoute() {
 
   return (
     <div className="space-y-3 p-4">
-
       {/* 今日の進捗 */}
       <button
         type="button"

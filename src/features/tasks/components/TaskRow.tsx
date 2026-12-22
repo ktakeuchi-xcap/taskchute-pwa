@@ -4,7 +4,12 @@ import { cn } from '@/lib/utils';
 import { formatJst } from '@/lib/time/jst';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
-import { EVENT_TONES, eventToneKey, isPastEvent, PAST_TEXT_OPACITY } from '@/features/tasks/eventTone';
+import {
+  EVENT_TONES,
+  eventToneKey,
+  isPastEvent,
+  PAST_TEXT_OPACITY,
+} from '@/features/tasks/eventTone';
 
 interface TaskRowProps {
   task: Task;
@@ -21,7 +26,13 @@ interface TaskRowProps {
  * (status-colored fill, 3.5px strip on the left edge, dimmed once its time
  * has passed) so the list and the time grid read as one system.
  */
-export function TaskRow({ task, isNext = false, onStart, isStarting = false, onOpenMenu }: TaskRowProps) {
+export function TaskRow({
+  task,
+  isNext = false,
+  onStart,
+  isStarting = false,
+  onOpenMenu,
+}: TaskRowProps) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 60_000);
@@ -35,7 +46,9 @@ export function TaskRow({ task, isNext = false, onStart, isStarting = false, onO
   const textOpacity = isPastEvent(task, now) ? PAST_TEXT_OPACITY : 1;
   const time = isAllDay ? '終日' : formatJst(task.scheduledStartTime, 'HH:mm');
   const meta = [
-    isAllDay ? null : `${formatJst(task.scheduledStartTime, 'HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}`,
+    isAllDay
+      ? null
+      : `${formatJst(task.scheduledStartTime, 'HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}`,
     isAllDay ? null : `${task.estimateMinutes}分`,
     isMeeting ? '会議' : null,
     task.category,
@@ -52,14 +65,27 @@ export function TaskRow({ task, isNext = false, onStart, isStarting = false, onO
       )}
       style={{ background: tone.fill }}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-[3.5px]" style={{ background: tone.bar }} />
-      <div className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2.5 pr-1" style={{ opacity: textOpacity }}>
-        <span className="w-9 flex-shrink-0 text-[10.5px] font-medium tabular-nums" style={{ color: tone.sub }}>
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-[3.5px]"
+        style={{ background: tone.bar }}
+      />
+      <div
+        className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2.5 pr-1"
+        style={{ opacity: textOpacity }}
+      >
+        <span
+          className="w-9 flex-shrink-0 text-[10.5px] font-medium tabular-nums"
+          style={{ color: tone.sub }}
+        >
           {time}
         </span>
         <div className="min-w-0 flex-1">
           <div
-            className={cn('truncate text-[12px] font-medium', task.status === TaskStatus.Done && 'line-through')}
+            className={cn(
+              'truncate text-[12px] font-medium',
+              task.status === TaskStatus.Done && 'line-through',
+            )}
             style={{ color: tone.title }}
           >
             {task.taskName}

@@ -30,7 +30,8 @@ function partition(tasks: Task[], dayKey: string) {
     (t) => t.source !== TaskSource.Meeting && t.status === TaskStatus.InProgress,
   );
   const currentMeeting =
-    tasks.find((t) => t.source === TaskSource.Meeting && t.status === TaskStatus.InProgress) ?? null;
+    tasks.find((t) => t.source === TaskSource.Meeting && t.status === TaskStatus.InProgress) ??
+    null;
   // "All done" only once the day had tasks and every one is finished — an
   // empty day is a different state.
   const allDone = todays.length > 0 && activeTasks.length === 0;
@@ -38,7 +39,16 @@ function partition(tasks: Task[], dayKey: string) {
   const upcoming = todays.filter((t) => t.status === TaskStatus.NotStarted && !isAllDayMeeting(t));
   const next = upcoming[0] ?? null;
   const nextManual = upcoming.find((t) => t.source !== TaskSource.Meeting) ?? null;
-  return { todays, activeTasks, doneTasks, currentTasks, currentMeeting, allDone, next, nextManual };
+  return {
+    todays,
+    activeTasks,
+    doneTasks,
+    currentTasks,
+    currentMeeting,
+    allDone,
+    next,
+    nextManual,
+  };
 }
 
 function HeaderButton({
@@ -57,7 +67,11 @@ function HeaderButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className={wide ? 'flex h-11 items-center px-1' : 'flex h-11 w-9 items-center justify-center text-[#7f7f7f]'}
+      className={
+        wide
+          ? 'flex h-11 items-center px-1'
+          : 'flex h-11 w-9 items-center justify-center text-[#7f7f7f]'
+      }
     >
       {children}
     </button>
@@ -128,7 +142,8 @@ export function TodayRoute() {
       </HeaderActions>
       {isToday && dayEnd.remainingMinutes > 0 ? (
         <HeaderAside>
-          終了見込み <span className="text-[#d4d4d4]">{formatJst(dayEnd.endsAt, 'HH:mm')}</span>・残り
+          終了見込み <span className="text-[#d4d4d4]">{formatJst(dayEnd.endsAt, 'HH:mm')}</span>
+          ・残り
           {dayEnd.remainingMinutes}分
         </HeaderAside>
       ) : null}
@@ -155,7 +170,9 @@ export function TodayRoute() {
             onSelectTask={(t) => setSheetTaskId(t.taskId)}
             overlay={
               nowPanel ? (
-                <div className="pointer-events-none absolute left-[68px] right-2 top-1.5 z-10">{nowPanel}</div>
+                <div className="pointer-events-none absolute left-[68px] right-2 top-1.5 z-10">
+                  {nowPanel}
+                </div>
               ) : null
             }
           />
@@ -176,7 +193,11 @@ export function TodayRoute() {
             <TaskList
               tasks={timedActiveTasks}
               nextTaskId={p.next?.taskId ?? null}
-              emptyMessage={p.doneTasks.length > 0 ? 'この日のタスクはすべて完了しました' : 'この日のタスクはまだありません'}
+              emptyMessage={
+                p.doneTasks.length > 0
+                  ? 'この日のタスクはすべて完了しました'
+                  : 'この日のタスクはまだありません'
+              }
             />
           </section>
 
@@ -188,14 +209,19 @@ export function TodayRoute() {
 
           {isToday && dueWaitingTasks.length > 0 ? (
             <section>
-              <h2 className="mb-1.5 text-[11px] font-medium text-muted-foreground">本日の確認待ち</h2>
+              <h2 className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                本日の確認待ち
+              </h2>
               <WaitingTaskListItems tasks={dueWaitingTasks} />
             </section>
           ) : null}
         </div>
       )}
 
-      <TaskActionSheet task={tasks.find((t) => t.taskId === sheetTaskId) ?? null} onClose={() => setSheetTaskId(null)} />
+      <TaskActionSheet
+        task={tasks.find((t) => t.taskId === sheetTaskId) ?? null}
+        onClose={() => setSheetTaskId(null)}
+      />
     </div>
   );
 }

@@ -27,7 +27,10 @@ export function TaskTimer({ startedAt, estimateMinutes, barColor, size = 26 }: T
       <div className="mt-1.5 h-0.5 overflow-hidden rounded-[1px] bg-[#333333]">
         <div
           className="h-full transition-[width] duration-500"
-          style={{ width: `${Math.min(100, ratio * 100)}%`, background: over ? '#df6057' : barColor }}
+          style={{
+            width: `${Math.min(100, ratio * 100)}%`,
+            background: over ? '#df6057' : barColor,
+          }}
         />
       </div>
     </div>

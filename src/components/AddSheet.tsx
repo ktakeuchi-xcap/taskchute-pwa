@@ -29,7 +29,11 @@ export function AddSheet() {
   return (
     <BottomSheet open={open} onClose={close} title="追加">
       <div className="space-y-3">
-        <div role="tablist" aria-label="追加する種類" className="flex h-[27px] rounded-md border border-border bg-[#262626] p-[2px]">
+        <div
+          role="tablist"
+          aria-label="追加する種類"
+          className="flex h-[27px] rounded-md border border-border bg-[#262626] p-[2px]"
+        >
           {KINDS.map((k) => (
             <button
               key={k.id}
@@ -40,7 +44,9 @@ export function AddSheet() {
               className={cn(
                 'relative flex-1 rounded-[4px] text-[12px] font-medium transition-colors',
                 "before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
-                kind === k.id ? 'bg-[#3a3a3a] text-[#e6e6e6]' : 'text-[#7f7f7f] hover:text-[#d4d4d4]',
+                kind === k.id
+                  ? 'bg-[#3a3a3a] text-[#e6e6e6]'
+                  : 'text-[#7f7f7f] hover:text-[#d4d4d4]',
               )}
             >
               {k.label}

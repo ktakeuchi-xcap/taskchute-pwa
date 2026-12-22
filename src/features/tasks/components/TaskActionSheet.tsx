@@ -57,7 +57,11 @@ export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
 
   const title = (
     <span className="flex items-start gap-2">
-      <span aria-hidden className="mt-0.5 h-4 w-[3.5px] flex-shrink-0 rounded-sm" style={{ background: tone.bar }} />
+      <span
+        aria-hidden
+        className="mt-0.5 h-4 w-[3.5px] flex-shrink-0 rounded-sm"
+        style={{ background: tone.bar }}
+      />
       <span className="min-w-0">
         <span className="block break-words">{task.taskName}</span>
         <span className="mt-0.5 block text-[11px] font-normal tabular-nums text-muted-foreground">

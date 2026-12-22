@@ -41,7 +41,9 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
       >
         <div className="mx-auto mt-2 h-1 w-9 flex-shrink-0 rounded-full bg-[#3a3a3a]" aria-hidden />
         <div className="flex flex-shrink-0 items-start justify-between gap-2 px-4 pt-2">
-          <div className="min-w-0 flex-1 pt-2.5 text-[15px] font-semibold text-[#ececec]">{title}</div>
+          <div className="min-w-0 flex-1 pt-2.5 text-[15px] font-semibold text-[#ececec]">
+            {title}
+          </div>
           <button
             type="button"
             onClick={onClose}

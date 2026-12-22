@@ -4,7 +4,12 @@ import { formatJst, jstIsoDayOfWeek, WEEKDAY_JA } from '@/lib/time/jst';
 import { TaskSource, type Task } from '@/features/tasks/types';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { layoutDayTimeline } from '@/features/tasks/dayTimelineLayout';
-import { EVENT_TONES, eventToneKey, isPastEvent, PAST_TEXT_OPACITY } from '@/features/tasks/eventTone';
+import {
+  EVENT_TONES,
+  eventToneKey,
+  isPastEvent,
+  PAST_TEXT_OPACITY,
+} from '@/features/tasks/eventTone';
 
 interface DayTimelineProps {
   /** The day being shown — only used to detect "today" for the now-line and the initial scroll target. */
@@ -143,11 +148,16 @@ export function DayTimeline({
     <div className="flex h-full min-h-0 flex-col">
       {showDayHeader ? (
         <div className="flex h-[22px] flex-shrink-0 items-center border-b border-[#222222]">
-          <span className="flex-shrink-0 pr-1.5 text-right text-[9px] text-muted-foreground" style={{ width: `${GUTTER_PX}px` }}>
+          <span
+            className="flex-shrink-0 pr-1.5 text-right text-[9px] text-muted-foreground"
+            style={{ width: `${GUTTER_PX}px` }}
+          >
             JST
           </span>
           <div className="flex flex-1 items-center justify-center gap-1">
-            <span className="text-[12px] text-foreground">{WEEKDAY_JA[jstIsoDayOfWeek(date) % 7]}</span>
+            <span className="text-[12px] text-foreground">
+              {WEEKDAY_JA[jstIsoDayOfWeek(date) % 7]}
+            </span>
             <span
               className={cn(
                 'flex h-[17.5px] min-w-[19.5px] items-center justify-center rounded px-[3px] text-[12px] tabular-nums',
@@ -182,10 +192,7 @@ export function DayTimeline({
                   className="absolute inset-y-0 left-0 w-[3.5px]"
                   style={{ background: tone.bar }}
                 />
-                <span
-                  className="truncate text-[10.5px] font-medium"
-                  style={{ color: tone.title }}
-                >
+                <span className="truncate text-[10.5px] font-medium" style={{ color: tone.title }}>
                   {t.taskName}
                 </span>
               </button>
@@ -221,10 +228,7 @@ export function DayTimeline({
             />
 
             {/* タスク・会議ブロック */}
-            <div
-              className="absolute inset-y-0 right-1.5"
-              style={{ left: `${GUTTER_PX + 0.5}px` }}
-            >
+            <div className="absolute inset-y-0 right-1.5" style={{ left: `${GUTTER_PX + 0.5}px` }}>
               {positioned.map(({ task, top, height, column, totalColumns }) => {
                 const isMeeting = task.source === TaskSource.Meeting;
                 const isDraggable = !isMeeting && !!onReschedule;
@@ -233,7 +237,8 @@ export function DayTimeline({
                 const tone = EVENT_TONES[eventToneKey(task)];
                 const blockHeight = height - BLOCK_GAP_PX;
                 const twoLine = blockHeight >= TWO_LINE_MIN_HEIGHT_PX;
-                const textOpacity = isPastEvent(task, now) && !isDraggingThis ? PAST_TEXT_OPACITY : 1;
+                const textOpacity =
+                  isPastEvent(task, now) && !isDraggingThis ? PAST_TEXT_OPACITY : 1;
                 const start = formatJst(task.scheduledStartTime, 'HH:mm');
                 const range = `${start}–${formatJst(task.scheduledEndTime, 'HH:mm')}`;
 
@@ -346,7 +351,10 @@ export function DayTimeline({
                         }}
                       >
                         {task.taskName}{' '}
-                        <span className="text-[9.5px] font-normal tabular-nums" style={{ color: tone.sub }}>
+                        <span
+                          className="text-[9.5px] font-normal tabular-nums"
+                          style={{ color: tone.sub }}
+                        >
                           {start}
                         </span>
                       </span>
@@ -358,7 +366,11 @@ export function DayTimeline({
 
             {/* 現在時刻（当日のみ） */}
             {isToday ? (
-              <div aria-hidden className="pointer-events-none absolute inset-x-0 z-10" style={{ top: `${nowTop}px` }}>
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 z-10"
+                style={{ top: `${nowTop}px` }}
+              >
                 <div
                   className="absolute right-0 border-t border-[#c8564e]"
                   style={{ left: `${GUTTER_PX}px` }}

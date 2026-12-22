@@ -17,12 +17,17 @@ interface NowPanelProps {
   className?: string;
 }
 
-const PANEL = 'pointer-events-auto rounded-lg border border-[#303030] bg-[#252525] py-2.5 pl-3 pr-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.55)]';
+const PANEL =
+  'pointer-events-auto rounded-lg border border-[#303030] bg-[#252525] py-2.5 pl-3 pr-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.55)]';
 
 function Label({ color, children }: { color: string; children: React.ReactNode }) {
   return (
     <span className="flex min-w-0 items-center gap-[5px] text-[11px] text-[#a3a3a3]">
-      <span aria-hidden className="h-[11px] w-[3.5px] flex-shrink-0 rounded-[1px]" style={{ background: color }} />
+      <span
+        aria-hidden
+        className="h-[11px] w-[3.5px] flex-shrink-0 rounded-[1px]"
+        style={{ background: color }}
+      />
       <span className="truncate">{children}</span>
     </span>
   );
@@ -57,8 +62,13 @@ function RunningTask({ task, nextManual }: { task: Task; nextManual: Task | null
         </span>
       </div>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <h2 className="mb-[3px] min-w-0 truncate text-[14px] font-semibold text-[#ececec]">{task.taskName}</h2>
-        <span className="text-[26px] font-medium leading-none tabular-nums text-[#ececec]" aria-label="経過時間">
+        <h2 className="mb-[3px] min-w-0 truncate text-[14px] font-semibold text-[#ececec]">
+          {task.taskName}
+        </h2>
+        <span
+          className="text-[26px] font-medium leading-none tabular-nums text-[#ececec]"
+          aria-label="経過時間"
+        >
           {formatElapsed(elapsedSec)}
         </span>
       </div>
@@ -81,7 +91,9 @@ function RunningTask({ task, nextManual }: { task: Task; nextManual: Task | null
               className="flex h-11 min-w-0 flex-1 flex-col items-center justify-center rounded-md bg-[#e6e6e6] text-[#191919] disabled:opacity-60"
             >
               <span className="text-[12px] font-semibold">終了して次へ</span>
-              <span className="max-w-full truncate px-2 text-[10px] text-[#555555]">次：{next.taskName}</span>
+              <span className="max-w-full truncate px-2 text-[10px] text-[#555555]">
+                次：{next.taskName}
+              </span>
             </button>
             <button
               type="button"
@@ -112,14 +124,20 @@ function RunningMeeting({ task }: { task: Task }) {
   return (
     <section className={PANEL} aria-label="進行中の会議">
       <div className="flex items-center justify-between gap-2">
-        <Label color={EVENT_TONES.meeting.bar}>{['会議中', task.category].filter(Boolean).join('・')}</Label>
+        <Label color={EVENT_TONES.meeting.bar}>
+          {['会議中', task.category].filter(Boolean).join('・')}
+        </Label>
         <span className="flex-shrink-0 text-[10px] tabular-nums text-[#7f7f7f]">
           {formatJst(task.scheduledStartTime, 'HH:mm')}–{formatJst(task.scheduledEndTime, 'HH:mm')}
         </span>
       </div>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <h2 className="mb-[3px] min-w-0 truncate text-[14px] font-semibold text-[#ececec]">{task.taskName}</h2>
-        <span className="text-[20px] font-medium leading-none tabular-nums text-[#ececec]">{formatElapsed(elapsedSec)}</span>
+        <h2 className="mb-[3px] min-w-0 truncate text-[14px] font-semibold text-[#ececec]">
+          {task.taskName}
+        </h2>
+        <span className="text-[20px] font-medium leading-none tabular-nums text-[#ececec]">
+          {formatElapsed(elapsedSec)}
+        </span>
       </div>
     </section>
   );
@@ -132,7 +150,9 @@ function UpNext({ task }: { task: Task }) {
   return (
     <section className={PANEL} aria-label="次の予定">
       <div className="flex items-center justify-between gap-2">
-        <Label color={tone.bar}>{[isMeeting ? '次の会議' : '次のタスク', task.category].filter(Boolean).join('・')}</Label>
+        <Label color={tone.bar}>
+          {[isMeeting ? '次の会議' : '次のタスク', task.category].filter(Boolean).join('・')}
+        </Label>
         <span className="flex-shrink-0 text-[10px] tabular-nums text-[#7f7f7f]">
           {formatJst(task.scheduledStartTime, 'HH:mm')}〜・{isMeeting ? '' : '見積'}
           {task.estimateMinutes}分
@@ -140,7 +160,9 @@ function UpNext({ task }: { task: Task }) {
       </div>
       <h2 className="mt-1 truncate text-[14px] font-semibold text-[#ececec]">{task.taskName}</h2>
       {isMeeting ? (
-        <p className="mt-1 text-[10px] text-[#7f7f7f]">会議はカレンダーの予定どおりに自動で開始します</p>
+        <p className="mt-1 text-[10px] text-[#7f7f7f]">
+          会議はカレンダーの予定どおりに自動で開始します
+        </p>
       ) : (
         <button
           type="button"
@@ -160,7 +182,14 @@ function UpNext({ task }: { task: Task }) {
  * timers, a running meeting (read-only — meetings follow the calendar), or
  * else what's up next. Floats over the top of the day view.
  */
-export function NowPanel({ currentTasks, currentMeeting, next, nextManual, allDone, className }: NowPanelProps) {
+export function NowPanel({
+  currentTasks,
+  currentMeeting,
+  next,
+  nextManual,
+  allDone,
+  className,
+}: NowPanelProps) {
   const hasRunning = currentTasks.length > 0 || !!currentMeeting;
   if (!hasRunning && !next && !allDone) return null;
   return (

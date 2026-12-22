@@ -31,8 +31,10 @@ export function AppShell({ children }: AppShellProps) {
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
   const [asideEl, setAsideEl] = useState<HTMLElement | null>(null);
-  const slots = useMemo(() => ({ title: titleEl, actions: actionsEl, aside: asideEl }), [titleEl, actionsEl, asideEl]);
-
+  const slots = useMemo(
+    () => ({ title: titleEl, actions: actionsEl, aside: asideEl }),
+    [titleEl, actionsEl, asideEl],
+  );
 
   // A background failure would otherwise be silent, so the banner is derived
   // from the shared mutation's error state rather than a local try/catch.
@@ -52,7 +54,9 @@ export function AppShell({ children }: AppShellProps) {
 
   // submittedAt = when the last (button or background) sync started.
   const lastSyncedAt = sync.isSuccess && sync.submittedAt ? new Date(sync.submittedAt) : null;
-  const syncLabel = lastSyncedAt ? `同期する（最終同期 ${formatJst(lastSyncedAt, 'HH:mm')}）` : '同期する';
+  const syncLabel = lastSyncedAt
+    ? `同期する（最終同期 ${formatJst(lastSyncedAt, 'HH:mm')}）`
+    : '同期する';
   const pageTitle = TABS.find((t) => t.id === currentTab)?.label ?? '';
 
   return (

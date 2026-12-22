@@ -32,7 +32,10 @@ export function FloatingTimer() {
         onClick={() => setMinimized(false)}
         aria-label="タイマーを開く"
         className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-[10px] border border-[#303030] bg-[#252525] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
-        style={{ bottom: 'calc(env(safe-area-inset-bottom) + 136px)', right: 'max(12px, calc((100vw - 480px) / 2 + 12px))' }}
+        style={{
+          bottom: 'calc(env(safe-area-inset-bottom) + 136px)',
+          right: 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+        }}
       >
         <Timer className="h-[18px] w-[18px] text-[#e8b931]" />
         {currentItems.length > 1 ? (
@@ -47,7 +50,10 @@ export function FloatingTimer() {
   return (
     <div
       className="fixed z-30 flex w-60 flex-col gap-1.5"
-      style={{ bottom: 'calc(env(safe-area-inset-bottom) + 136px)', right: 'max(12px, calc((100vw - 480px) / 2 + 12px))' }}
+      style={{
+        bottom: 'calc(env(safe-area-inset-bottom) + 136px)',
+        right: 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+      }}
     >
       {currentItems.map((item, i) => (
         <FloatingTimerCard
@@ -90,15 +96,29 @@ function FloatingTimerCard({
     <div className="rounded-lg border border-[#303030] bg-[#252525] py-2 pl-3 pr-2 shadow-[0_8px_24px_rgba(0,0,0,0.55)]">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-[5px] text-[11px] text-[#a3a3a3]">
-          <span aria-hidden className="h-[11px] w-[3.5px] rounded-[1px]" style={{ background: tone.bar }} />
+          <span
+            aria-hidden
+            className="h-[11px] w-[3.5px] rounded-[1px]"
+            style={{ background: tone.bar }}
+          />
           {isMeeting ? '会議中' : '進行中'}
         </span>
         {showControls ? (
           <div className="-my-2 -mr-1 flex items-center">
-            <button type="button" aria-label="最小化" onClick={onMinimize} className="flex h-11 w-9 items-center justify-center text-[#7f7f7f]">
+            <button
+              type="button"
+              aria-label="最小化"
+              onClick={onMinimize}
+              className="flex h-11 w-9 items-center justify-center text-[#7f7f7f]"
+            >
               <Minus className="h-3.5 w-3.5" />
             </button>
-            <button type="button" aria-label="今日の画面へ" onClick={onGoToToday} className="flex h-11 w-9 items-center justify-center text-[#7f7f7f]">
+            <button
+              type="button"
+              aria-label="今日の画面へ"
+              onClick={onGoToToday}
+              className="flex h-11 w-9 items-center justify-center text-[#7f7f7f]"
+            >
               <ExternalLink className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -108,7 +128,12 @@ function FloatingTimerCard({
         <p className="min-w-0 truncate text-[12px] font-semibold text-[#ececec]">{task.taskName}</p>
       </div>
       <div className="mt-1">
-        <TaskTimer startedAt={startedAt} estimateMinutes={task.estimateMinutes} barColor={tone.bar} size={20} />
+        <TaskTimer
+          startedAt={startedAt}
+          estimateMinutes={task.estimateMinutes}
+          barColor={tone.bar}
+          size={20}
+        />
       </div>
       {isMeeting ? null : (
         <button

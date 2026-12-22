@@ -115,7 +115,12 @@ function DayButton({ date, dateKey, active, dayMinutes, scaleMinutes, onSelect }
       >
         {WEEKDAY_JA[jstDow]}
       </span>
-      <span className={cn('text-[12px] tabular-nums', active ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+      <span
+        className={cn(
+          'text-[12px] tabular-nums',
+          active ? 'font-semibold text-foreground' : 'text-muted-foreground',
+        )}
+      >
         {formatJst(date, 'M/d')}
       </span>
     </button>
