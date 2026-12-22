@@ -1,17 +1,14 @@
 import { useState } from 'react';
 import { TaskRow } from './TaskRow';
 import { DraggableTaskRow } from './DraggableTaskRow';
-import { EditTaskForm } from './EditTaskForm';
-import { SetMeetingCategoryForm } from './SetMeetingCategoryForm';
-import { SetMeetingWorkloadForm } from './SetMeetingWorkloadForm';
+import { TaskActionSheet } from './TaskActionSheet';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
+import { useStartTask } from '@/features/tasks/hooks/useTaskMutations';
 import { TaskSource, type Task } from '@/features/tasks/types';
 
 interface TaskListProps {
   tasks: Task[];
   nextTaskId: string | null;
-  onDelete?: (taskId: string) => void;
-  isDeleting?: boolean;
   emptyMessage?: string;
   /** When true, each row can be dragged (e.g. onto a date in 予定's day strip). */
   draggable?: boolean;
@@ -25,68 +22,43 @@ function sortForDisplay(tasks: Task[]): Task[] {
 export function TaskList({
   tasks,
   nextTaskId,
-  onDelete,
-  isDeleting = false,
   emptyMessage = '本日のタスクはまだありません',
   draggable = false,
 }: TaskListProps) {
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [taggingTaskId, setTaggingTaskId] = useState<string | null>(null);
-  const [workloadTaskId, setWorkloadTaskId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ taskId: string; anchor: DOMRect } | null>(null);
+  const startMutation = useStartTask();
+  const menuTask = tasks.find((t) => t.taskId === menu?.taskId) ?? null;
 
   if (tasks.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-border bg-card/40 p-6 text-center text-sm text-muted-foreground">
+      <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted-foreground">
         {emptyMessage}
       </div>
     );
   }
   return (
-    <div className="space-y-2">
-      {sortForDisplay(tasks).map((task) =>
-        editingTaskId === task.taskId ? (
-          <EditTaskForm
-            key={task.taskId}
-            task={task}
-            onCancel={() => setEditingTaskId(null)}
-            onSaved={() => setEditingTaskId(null)}
-          />
-        ) : taggingTaskId === task.taskId ? (
-          <SetMeetingCategoryForm
-            key={task.taskId}
-            task={task}
-            onCancel={() => setTaggingTaskId(null)}
-            onSaved={() => setTaggingTaskId(null)}
-          />
-        ) : workloadTaskId === task.taskId ? (
-          <SetMeetingWorkloadForm
-            key={task.taskId}
-            task={task}
-            onCancel={() => setWorkloadTaskId(null)}
-            onSaved={() => setWorkloadTaskId(null)}
-          />
-        ) : draggable && task.source !== TaskSource.Meeting ? (
-          <DraggableTaskRow
-            key={task.taskId}
-            task={task}
-            isNext={task.taskId === nextTaskId}
-            onDelete={onDelete}
-            isDeleting={isDeleting}
-            onEdit={() => setEditingTaskId(task.taskId)}
-          />
-        ) : (
-          <TaskRow
-            key={task.taskId}
-            task={task}
-            isNext={task.taskId === nextTaskId}
-            onDelete={onDelete}
-            isDeleting={isDeleting}
-            onEdit={() => setEditingTaskId(task.taskId)}
-            onTagCategory={() => setTaggingTaskId(task.taskId)}
-            onSetWorkload={() => setWorkloadTaskId(task.taskId)}
-          />
-        ),
-      )}
-    </div>
+    <>
+      <div className="space-y-[2.5px]">
+        {sortForDisplay(tasks).map((task) => {
+          const rowProps = {
+            task,
+            isNext: task.taskId === nextTaskId,
+            onStart: () => startMutation.mutate(task.taskId),
+            isStarting: startMutation.isPending,
+            onOpenMenu: (anchor: DOMRect) => setMenu({ taskId: task.taskId, anchor }),
+          };
+          return draggable && task.source !== TaskSource.Meeting ? (
+            <DraggableTaskRow key={task.taskId} {...rowProps} />
+          ) : (
+            <TaskRow key={task.taskId} {...rowProps} />
+          );
+        })}
+      </div>
+      <TaskActionSheet
+        task={menuTask}
+        anchor={menu?.anchor ?? null}
+        onClose={() => setMenu(null)}
+      />
+    </>
   );
 }

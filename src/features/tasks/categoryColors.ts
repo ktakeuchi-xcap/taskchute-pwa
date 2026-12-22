@@ -80,3 +80,27 @@ export function categoryColorClassName(key: string | null | undefined): string {
 export function categoryDotClassName(key: string | null | undefined): string {
   return (key && DOT_CLASS_MAP.get(key)) || DOT_CLASS_MAP.get(DEFAULT_CATEGORY_COLOR)!;
 }
+
+/**
+ * Hex styles for the category tag drawn at the front of a task title on the
+ * dark UI (time grid blocks, list rows, the now panel). Keyed like
+ * CATEGORY_COLORS; `base` is the hue, `text` a light tint of it.
+ */
+const CATEGORY_TAG_HEX: Record<CategoryColorKey, { base: string; text: string }> = {
+  red: { base: '#ef6b63', text: '#ffd3cf' },
+  orange: { base: '#f0904a', text: '#ffdcc2' },
+  amber: { base: '#e8b931', text: '#fbe9b0' },
+  green: { base: '#5fbf7a', text: '#c9f1d4' },
+  teal: { base: '#3fbfb0', text: '#c2f0ea' },
+  blue: { base: '#5b9cf0', text: '#d0e2ff' },
+  indigo: { base: '#7c83f0', text: '#d9dbff' },
+  purple: { base: '#b07cf0', text: '#e8d7ff' },
+  pink: { base: '#ec74b0', text: '#ffd4ea' },
+  gray: { base: '#9a9a9a', text: '#e2e2e2' },
+};
+
+export function categoryTagHex(key: string | null | undefined): { base: string; text: string } {
+  return (
+    (key && CATEGORY_TAG_HEX[key as CategoryColorKey]) || CATEGORY_TAG_HEX[DEFAULT_CATEGORY_COLOR]
+  );
+}

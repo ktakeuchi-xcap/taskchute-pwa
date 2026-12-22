@@ -7,18 +7,18 @@ import { TaskRow } from './TaskRow';
 interface DraggableTaskRowProps {
   task: Task;
   isNext?: boolean;
-  onDelete?: (taskId: string) => void;
-  isDeleting?: boolean;
-  onEdit?: () => void;
+  onStart?: () => void;
+  isStarting?: boolean;
+  onOpenMenu?: (anchor: DOMRect) => void;
 }
 
 /** Wraps TaskRow so it can be dragged onto a date in the 予定 tab's day strip. */
 export function DraggableTaskRow({
   task,
   isNext,
-  onDelete,
-  isDeleting,
-  onEdit,
+  onStart,
+  isStarting,
+  onOpenMenu,
 }: DraggableTaskRowProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.taskId,
@@ -41,9 +41,9 @@ export function DraggableTaskRow({
       <TaskRow
         task={task}
         isNext={isNext}
-        onDelete={onDelete}
-        isDeleting={isDeleting}
-        onEdit={onEdit}
+        onStart={onStart}
+        isStarting={isStarting}
+        onOpenMenu={onOpenMenu}
       />
     </div>
   );

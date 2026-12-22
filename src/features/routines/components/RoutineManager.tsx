@@ -134,7 +134,7 @@ export function RoutineManager() {
             id="routine-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base fine:h-8 fine:rounded-md fine:px-2.5 fine:text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">（未選択）</option>
             {(categoriesQuery.data ?? []).map((c) => (
@@ -148,12 +148,12 @@ export function RoutineManager() {
         <Button type="submit" className="w-full" disabled={addMutation.isPending}>
           {addMutation.isPending ? '追加中…' : '＋ ルーチンタスクを追加'}
         </Button>
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
       </form>
 
       <div className="space-y-1.5">
         {(routinesQuery.data ?? []).length === 0 ? (
-          <p className="text-xs text-muted-foreground">まだ登録されていません</p>
+          <p className="text-[11px] text-muted-foreground">まだ登録されていません</p>
         ) : (
           (routinesQuery.data ?? []).map((r) =>
             editingRowNumber === r.rowNumber ? (
@@ -166,7 +166,7 @@ export function RoutineManager() {
             ) : (
               <div
                 key={r.rowNumber}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[12.5px]"
               >
                 <div className="min-w-0">
                   <div className="truncate font-medium">{r.taskName}</div>

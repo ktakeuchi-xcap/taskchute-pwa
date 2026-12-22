@@ -103,7 +103,7 @@ export function ReportSettingsManager() {
     <div className="space-y-3">
       <div className="space-y-1.5">
         {settings.length === 0 ? (
-          <p className="text-xs text-muted-foreground">まだ登録されていません</p>
+          <p className="text-[11px] text-muted-foreground">まだ登録されていません</p>
         ) : (
           settings.map((s) =>
             editingCategory === s.category ? (
@@ -111,7 +111,7 @@ export function ReportSettingsManager() {
                 key={s.category}
                 className="space-y-2 rounded-lg border border-primary/40 bg-card p-2"
               >
-                <p className="text-xs font-medium">{s.category}</p>
+                <p className="text-[11px] font-medium">{s.category}</p>
                 <Input
                   value={editClientName}
                   onChange={(e) => setEditClientName(e.target.value)}
@@ -144,16 +144,16 @@ export function ReportSettingsManager() {
                     キャンセル
                   </Button>
                 </div>
-                {editError ? <p className="text-xs text-destructive">{editError}</p> : null}
+                {editError ? <p className="text-[11px] text-destructive">{editError}</p> : null}
               </div>
             ) : (
               <div
                 key={s.category}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[12.5px]"
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{s.category}</div>
-                  <div className="truncate text-xs text-muted-foreground">
+                  <div className="truncate text-[11px] text-muted-foreground">
                     {s.clientName} 御中・フォルダ: {s.folderId}
                   </div>
                 </div>
@@ -196,7 +196,7 @@ export function ReportSettingsManager() {
             id="report-setting-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+            className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px] fine:h-8 fine:text-[12.5px]"
           >
             <option value="">選択してください</option>
             {categoryOptions.map((c) => (
@@ -227,7 +227,7 @@ export function ReportSettingsManager() {
         <Button type="submit" className="w-full" disabled={upsertMutation.isPending}>
           追加
         </Button>
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
       </form>
     </div>
   );

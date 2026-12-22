@@ -35,6 +35,9 @@ export const AUTH_SCOPES = [
   'profile',
   'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/calendar.events',
+  // 表示するカレンダーの付け外し：アカウントのカレンダー一覧（名前・色）の読み取りのみ。
+  // 予定そのものの読み取りは calendar.events で足りる。
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   'https://www.googleapis.com/auth/tasks',
   // 作業報告書のGoogleドキュメント自動作成（REQ-56）で使用。documentsはドキュメント本文の
   // 作成・編集、driveは生成したファイルをReportSettingsで指定した既存フォルダへ移動するため

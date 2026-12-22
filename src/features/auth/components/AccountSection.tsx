@@ -26,7 +26,7 @@ export function AccountSection() {
   return (
     <div className="rounded-lg border border-border bg-card p-4">
       {state.userEmail ? (
-        <p className="mb-3 text-sm text-muted-foreground">
+        <p className="mb-3 text-[12.5px] text-muted-foreground">
           サインイン中：<span className="font-medium text-foreground">{state.userEmail}</span>
         </p>
       ) : null}

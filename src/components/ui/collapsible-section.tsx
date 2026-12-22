@@ -15,7 +15,7 @@ export function CollapsibleSection({
 }: CollapsibleSectionProps) {
   return (
     <details className="group rounded-lg border border-border bg-card" open={defaultOpen}>
-      <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-[12.5px] font-semibold [&::-webkit-details-marker]:hidden">
         {title}
         <ChevronDown className="h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>

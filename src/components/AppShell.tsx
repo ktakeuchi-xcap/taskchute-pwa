@@ -1,36 +1,21 @@
-import { Calendar, CalendarDays, Plus, Users, Settings, RefreshCw, BarChart3 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUIStore, type Tab } from '@/store/uiStore';
-import { formatJst, WEEKDAY_JA } from '@/lib/time/jst';
+import { formatJst } from '@/lib/time/jst';
 import { useAutoSync } from '@/features/sync/useAutoSync';
-import type { SyncSummary } from '@/features/sync/useSync';
 import { describeError } from '@/lib/google/errors';
+import { HeaderSlotContext } from '@/components/headerSlotContext';
+import { AddSheet } from '@/components/AddSheet';
+import { UndoDeleteToast } from '@/features/tasks/components/UndoDeleteToast';
+import { useIsWide } from '@/hooks/useIsWide';
 
-function formatSyncError(err: unknown): string {
-  return `同期失敗: ${describeError(err)}`;
-}
-
-function formatSyncSuccess(result: SyncSummary): string {
-  return (
-    `同期完了: タスク ${result.tasksUpdated} 件更新 / 確認待ち ${result.waitingUpdated} 件更新` +
-    ` / 会議カレンダー取得 ${result.meetingEventsFetched} 件` +
-    ` / 既存の会議行 ${result.existingMeetingRowsFound} 件認識` +
-    (result.tasksDeleted > 0 ? ` / タスク ${result.tasksDeleted} 件削除` : '') +
-    (result.waitingCleared > 0 ? ` / 確認待ち ${result.waitingCleared} 件削除` : '') +
-    (result.meetingsAdded > 0 ? ` / 会議 ${result.meetingsAdded} 件追加` : '') +
-    (result.meetingsUpdated > 0 ? ` / 会議 ${result.meetingsUpdated} 件更新` : '') +
-    (result.meetingsDeleted > 0 ? ` / 会議 ${result.meetingsDeleted} 件削除` : '')
-  );
-}
-
-const TABS: ReadonlyArray<{ id: Tab; label: string; Icon: typeof Calendar }> = [
-  { id: 'today', label: '今日', Icon: Calendar },
-  { id: 'upcoming', label: '予定', Icon: CalendarDays },
-  { id: 'add', label: '追加', Icon: Plus },
-  { id: 'waiting', label: '確認待ち', Icon: Users },
-  { id: 'dashboard', label: '実績', Icon: BarChart3 },
-  { id: 'settings', label: '設定', Icon: Settings },
+const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
+  { id: 'today', label: '今日' },
+  { id: 'upcoming', label: '予定' },
+  { id: 'waiting', label: '確認待ち' },
+  { id: 'dashboard', label: '実績' },
+  { id: 'settings', label: '設定' },
 ];
 
 interface AppShellProps {
@@ -40,93 +25,107 @@ interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const currentTab = useUIStore((s) => s.currentTab);
   const setTab = useUIStore((s) => s.setTab);
+  const setAddSheetOpen = useUIStore((s) => s.setAddSheetOpen);
   const sync = useAutoSync();
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
-  const today = new Date();
-  const dateLabel = `${formatJst(today, 'yyyy年M月d日')}（${WEEKDAY_JA[today.getDay()]}）`;
+  // State setters double as ref callbacks so the slots re-render the tab's
+  // portals once the header elements exist.
+  const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
+  const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
+  const [asideEl, setAsideEl] = useState<HTMLElement | null>(null);
+  const slots = useMemo(
+    () => ({ title: titleEl, actions: actionsEl, aside: asideEl }),
+    [titleEl, actionsEl, asideEl],
+  );
 
-  // The 30s auto-sync loop (useAutoSync) triggers via a bare `.mutate()` with
-  // no local try/catch anywhere, so a background failure used to be entirely
-  // silent — the user would only ever see "同期失敗" if they happened to
-  // press the button at the exact moment it failed. Deriving the banner from
-  // the shared mutation's own error state (rather than only setting it from
-  // this component's own try/catch below) surfaces a failure regardless of
-  // which trigger — button or background timer — caused it.
-  const errorMessage = sync.isError ? formatSyncError(sync.error) : null;
-  // Persists (doesn't auto-clear like syncMessage) until a later sync
-  // completes without tripping the safety net again — this should be rare
-  // and always warrants a look, not a 3-second flash (see
-  // MAX_SAFE_VANISHED_DELETE in syncCalendarToSheet.ts/syncMeetingsToSheet.ts).
+  // A background failure would otherwise be silent, so the banner is derived
+  // from the shared mutation's error state rather than a local try/catch.
+  const errorMessage = sync.isError ? `同期失敗: ${describeError(sync.error)}` : null;
+  // Persists until a later sync no longer trips the safety net — this should
+  // be rare and always warrants a look (see MAX_SAFE_VANISHED_DELETE in
+  // syncCalendarToSheet.ts/syncMeetingsToSheet.ts).
   const safetyWarning =
     sync.data && sync.data.deletionsSkippedForSafety > 0
-      ? `⚠️ 削除件数が異常に多かったため同期の削除処理をスキップしました（${sync.data.deletionsSkippedForSafety}件）。開発者に確認してください`
+      ? `削除件数が異常に多かったため、同期の削除処理をスキップしました（${sync.data.deletionsSkippedForSafety}件）。開発者に確認してください`
       : null;
-  const displayMessage = safetyWarning ?? syncMessage ?? errorMessage;
-  const isProblem = !!safetyWarning || (!syncMessage && !!errorMessage);
+  const problem = safetyWarning ?? errorMessage;
 
-  const runSync = async () => {
-    setSyncMessage(null);
-    try {
-      const result = await sync.mutateAsync();
-      setSyncMessage(formatSyncSuccess(result));
-      setTimeout(() => setSyncMessage(null), 3000);
-    } catch {
-      // Surfaced via errorMessage above instead.
-    }
+  const runSync = () => {
+    sync.mutate();
   };
 
-  return (
-    <div className="min-h-dvh w-full bg-muted/30">
-      <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-background shadow-sm sm:my-0 md:my-4 md:min-h-[calc(100dvh-2rem)] md:rounded-2xl md:shadow-lg">
-        <header
-          className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-3 backdrop-blur md:rounded-t-2xl"
-          style={{ paddingTop: 'max(env(safe-area-inset-top), 0.75rem)' }}
-        >
-          <div className="min-w-0">
-            <h1 className="font-display text-lg font-bold tracking-tight">⚡ Taskchute</h1>
-            <p className="text-xs text-muted-foreground">{dateLabel}</p>
-          </div>
-          <button
-            type="button"
-            onClick={runSync}
-            disabled={sync.isPending}
-            className={cn(
-              'flex h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted',
-              sync.isPending && 'opacity-60',
-            )}
-            aria-label="同期"
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', sync.isPending && 'animate-spin')} />
-            同期
-          </button>
-        </header>
+  // submittedAt = when the last (button or background) sync started.
+  const lastSyncedAt = sync.isSuccess && sync.submittedAt ? new Date(sync.submittedAt) : null;
+  const syncLabel = lastSyncedAt
+    ? `同期する（最終同期 ${formatJst(lastSyncedAt, 'HH:mm')}）`
+    : '同期する';
+  const wide = useIsWide();
+  const pageTitle = TABS.find((t) => t.id === currentTab)?.label ?? '';
 
-        {displayMessage ? (
-          <div
-            className={cn(
-              'border-b px-4 py-1.5 text-[11px]',
-              isProblem
-                ? 'border-destructive/40 bg-destructive/10 font-medium text-destructive'
-                : 'border-border bg-muted/60 text-muted-foreground',
-            )}
-          >
-            {displayMessage}
+  return (
+    <div className="min-h-dvh w-full bg-background">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-background md:max-w-none">
+        <header
+          className="sticky top-0 z-20 bg-background"
+          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        >
+          <div className="flex h-10 items-center justify-end pr-1.5">
+            <div ref={setActionsEl} className="flex items-center" />
+            <button
+              type="button"
+              onClick={runSync}
+              disabled={sync.isPending}
+              aria-label={syncLabel}
+              title={syncLabel}
+              className="flex h-11 w-10 items-center justify-center"
+            >
+              <span className="flex h-[27px] w-7 items-center justify-center rounded-md border border-[#303030] bg-[#262626] text-[#a3a3a3]">
+                <RefreshCw className={cn('h-[13px] w-[13px]', sync.isPending && 'animate-spin')} />
+              </span>
+            </button>
           </div>
-        ) : null}
+          <div className="flex items-baseline justify-between gap-2 pb-2 pl-[19px] pr-3">
+            <h1 className="text-[20px] font-bold tabular-nums tracking-[-0.01em] text-[#d4d4d4]">
+              <span ref={setTitleEl} />
+              {currentTab === 'today' ? null : pageTitle}
+            </h1>
+            <p ref={setAsideEl} className="text-[10px] tabular-nums text-[#7f7f7f]" />
+          </div>
+          {problem ? (
+            <div
+              role="alert"
+              className="border-y border-destructive/40 bg-destructive/10 px-4 py-1.5 text-[11px] font-medium text-destructive"
+            >
+              {problem}
+            </div>
+          ) : null}
+        </header>
 
         <main
           className="flex-1 overflow-y-auto"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 5rem)' }}
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 64px)' }}
         >
-          {children}
+          <HeaderSlotContext.Provider value={slots}>{children}</HeaderSlotContext.Provider>
         </main>
 
+        <button
+          type="button"
+          aria-label="追加"
+          onClick={() => setAddSheetOpen(true)}
+          className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-[10px] border border-[#303030] bg-[#262626] text-[#d4d4d4] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
+          style={{
+            bottom: 'calc(env(safe-area-inset-bottom) + 80px)',
+            right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+          }}
+        >
+          <Plus className="h-[18px] w-[18px]" />
+        </button>
+
         <nav
-          className="fixed bottom-0 left-1/2 z-10 w-full max-w-[480px] -translate-x-1/2 border-t border-border bg-background/95 backdrop-blur md:rounded-b-2xl"
+          className="fixed bottom-0 left-1/2 z-20 w-full max-w-[480px] -translate-x-1/2 border-t border-[#222222] bg-background md:max-w-none"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
-          <div className="flex">
-            {TABS.map(({ id, label, Icon }) => {
+          <div className="mx-auto flex h-16 max-w-[640px]">
+            {TABS.map(({ id, label }) => {
               const active = currentTab === id;
               return (
                 <button
@@ -135,17 +134,19 @@ export function AppShell({ children }: AppShellProps) {
                   onClick={() => setTab(id)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors',
-                    active ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
+                    'flex flex-1 items-center justify-center text-[11px] transition-colors',
+                    active ? 'font-semibold text-[#d4d4d4]' : 'text-[#7f7f7f] hover:text-[#d4d4d4]',
                   )}
                 >
-                  <Icon className="h-5 w-5" aria-hidden />
                   {label}
                 </button>
               );
             })}
           </div>
         </nav>
+
+        <AddSheet />
+        <UndoDeleteToast />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { addDays } from 'date-fns';
-import { ChevronLeft, ChevronRight, List, GanttChartSquare } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   DndContext,
   DragOverlay,
@@ -13,15 +13,24 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { cn } from '@/lib/utils';
+import { useFillViewportHeight } from '@/hooks/useFillViewportHeight';
 import { formatJst, jstDate, jstIsoDayOfWeek, startOfJstWeek, WEEKDAY_JA } from '@/lib/time/jst';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
-import { useDeleteTask, useUpdateTask } from '@/features/tasks/hooks/useTaskMutations';
+import { useUpdateTask } from '@/features/tasks/hooks/useTaskMutations';
+import { useChangeTaskTime } from '@/features/tasks/hooks/useChangeTaskTime';
+import { useUIStore } from '@/store/uiStore';
+import { useWithoutPendingDeletes } from '@/features/tasks/hooks/useDeleteWithUndo';
+import { TaskActionSheet } from '@/features/tasks/components/TaskActionSheet';
+import { HeaderActions } from '@/components/HeaderSlot';
+import { useDisplayTasks } from '@/features/calendars/useCalendars';
+import { CalendarVisibilityMenu } from '@/features/calendars/CalendarVisibilityMenu';
+import { ViewToggle, type DayViewMode } from '@/features/tasks/components/ViewToggle';
 import { TaskList } from '@/features/tasks/components/TaskList';
 import { DayTimeline } from '@/features/tasks/components/DayTimeline';
 import { DAILY_CAPACITY_MINUTES, sumEstimateMinutes } from '@/features/tasks/workload';
 import type { Task } from '@/features/tasks/types';
 
-type ViewMode = 'list' | 'timeline';
+type ViewMode = DayViewMode;
 
 /** Monday..Sunday for "this week + weekOffset weeks" (0 = the week containing today). */
 function buildWeekDays(weekOffset: number): Date[] {
@@ -70,8 +79,9 @@ function DayButton({ date, dateKey, active, dayMinutes, scaleMinutes, onSelect }
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
       className={cn(
-        'relative flex flex-1 flex-col items-center gap-1 rounded-md p-1 text-xs transition-colors hover:bg-accent',
-        isOver && 'ring-2 ring-primary ring-offset-1',
+        'relative flex flex-1 flex-col items-center gap-1 rounded-md p-1 text-[11px] transition-colors hover:bg-accent',
+        active && 'bg-accent',
+        isOver && 'ring-1 ring-[#9a6cf0]',
       )}
       aria-label={`${formatJst(date, 'M/d')} この日の工数 ${pct}%`}
     >
@@ -85,13 +95,13 @@ function DayButton({ date, dateKey, active, dayMinutes, scaleMinutes, onSelect }
           </div>
         ) : null}
         <div
-          className="pointer-events-none absolute inset-x-0 border-t-2 border-destructive/70"
+          className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#c8564e]/70"
           style={{ top: `${capacityLineTopPct}%` }}
         />
         <div
           className={cn(
             'w-[90%] overflow-hidden rounded-t transition-[height]',
-            overCapacity ? 'bg-destructive' : active ? 'bg-primary' : 'bg-muted-foreground/40',
+            overCapacity ? 'bg-[#df6057]' : active ? 'bg-[#9a6cf0]' : 'bg-[#3a3a3a]',
           )}
           style={{ height: `${barHeightPct}%` }}
         />
@@ -100,17 +110,22 @@ function DayButton({ date, dateKey, active, dayMinutes, scaleMinutes, onSelect }
         className={cn(
           'text-[10px]',
           active
-            ? 'font-semibold text-primary'
+            ? 'font-semibold text-foreground'
             : jstDow === 0
               ? 'text-destructive'
               : jstDow === 6
-                ? 'text-blue-600'
+                ? 'text-[#7f9cd6]'
                 : 'text-muted-foreground',
         )}
       >
         {WEEKDAY_JA[jstDow]}
       </span>
-      <span className={cn('font-semibold', active && 'text-primary')}>
+      <span
+        className={cn(
+          'text-[12px] tabular-nums',
+          active ? 'font-semibold text-foreground' : 'text-muted-foreground',
+        )}
+      >
         {formatJst(date, 'M/d')}
       </span>
     </button>
@@ -126,7 +141,14 @@ export function UpcomingRoute() {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const tasksQuery = useTasks();
-  const deleteMutation = useDeleteTask();
+  const [selection, setSelection] = useState<{ taskId: string; anchor: DOMRect | null } | null>(
+    null,
+  );
+  const changeTaskTime = useChangeTaskTime();
+  const addSheetOpen = useUIStore((s) => s.addSheetOpen);
+  const addPrefill = useUIStore((s) => s.addPrefill);
+  const setAddSheetOpen = useUIStore((s) => s.setAddSheetOpen);
+  const openAddSheetWith = useUIStore((s) => s.openAddSheetWith);
   const updateMutation = useUpdateTask();
 
   // Delay-based activation lets a plain tap (e.g. the edit/delete buttons)
@@ -135,9 +157,10 @@ export function UpcomingRoute() {
     useSensor(PointerSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
   );
 
+  const visibleTasks = useWithoutPendingDeletes(tasksQuery.data);
   const tasksByDay = useMemo(() => {
     const map = new Map<string, Task[]>();
-    for (const t of tasksQuery.data ?? []) {
+    for (const t of visibleTasks) {
       const key = formatJst(t.scheduledStartTime, 'yyyy-MM-dd');
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(t);
@@ -146,7 +169,7 @@ export function UpcomingRoute() {
       list.sort((a, b) => a.scheduledStartTime.getTime() - b.scheduledStartTime.getTime());
     }
     return map;
-  }, [tasksQuery.data]);
+  }, [visibleTasks]);
 
   // Switching weeks almost always leaves the previously-selected date
   // outside the newly-shown week, so it's re-picked here: today if the new
@@ -169,8 +192,15 @@ export function UpcomingRoute() {
   );
   const scaleMinutes = Math.max(DAILY_CAPACITY_MINUTES, ...weekDayMinutes);
 
-  const selectedTasks = tasksByDay.get(selectedKey) ?? [];
-  const totalMinutes = sumEstimateMinutes(selectedTasks);
+  const selectedOwnTasks = tasksByDay.get(selectedKey) ?? [];
+  // The day's grid/list: hidden calendars removed, other Google calendars added (display only).
+  const now = useMemo(() => new Date(), [visibleTasks, selectedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const displayTasks = useDisplayTasks(visibleTasks, days, now);
+  const selectedTasks = useMemo(
+    () => displayTasks.filter((t) => formatJst(t.scheduledStartTime, 'yyyy-MM-dd') === selectedKey),
+    [displayTasks, selectedKey],
+  );
+  const totalMinutes = sumEstimateMinutes(selectedOwnTasks);
   const selectedPct = Math.round((totalMinutes / DAILY_CAPACITY_MINUTES) * 100);
   const selectedDate = days.find((d) => formatJst(d, 'yyyy-MM-dd') === selectedKey) ?? days[0]!;
   const selectedLabel = `${formatJst(selectedDate, 'M月d日')}（${WEEKDAY_JA[jstIsoDayOfWeek(selectedDate) % 7]}）`;
@@ -219,61 +249,7 @@ export function UpcomingRoute() {
 
   // タイムライン上でタスクを縦にドラッグしたときの時刻変更（同じ日のまま、
   // 見積分数＝所要時間は変えず開始時刻だけを移動する）。
-  const handleReschedule = (task: Task, minutesOfDay: number) => {
-    const hour = Math.floor(minutesOfDay / 60);
-    const minute = minutesOfDay % 60;
-    const newStart = jstDate(
-      Number(formatJst(task.scheduledStartTime, 'yyyy')),
-      Number(formatJst(task.scheduledStartTime, 'M')),
-      Number(formatJst(task.scheduledStartTime, 'd')),
-      hour,
-      minute,
-    );
-    if (newStart.getTime() === task.scheduledStartTime.getTime()) return; // 元の時刻のまま離した場合は何もしない
-    updateMutation.mutate({
-      taskId: task.taskId,
-      input: {
-        taskName: task.taskName,
-        estimateMinutes: task.estimateMinutes,
-        category: task.category ?? undefined,
-        startTime: newStart,
-      },
-    });
-  };
-
-  // ページ自体（main）ではなく、この下のコンテンツ枠（タイムライン／リスト）
-  // だけがウィンドウの下端までの高さでスクロールするように、実際の描画位置
-  // から高さを実測して固定する。AppShellの外枠は`min-h-dvh`（下限のみ）で
-  // 実際の`height`を持たないため、`h-full`/`flex-1`だけではこのコンテンツ枠
-  // がビューポート高に正しく収まらず、代わりにページ全体（main）がスクロー
-  // ルしてしまっていた。
-  useEffect(() => {
-    const el = contentRef.current;
-    if (!el) return;
-
-    const recompute = () => {
-      // main（AppShellの外枠は高さの下限=min-h-dvhしか持たないため、この
-      // コンテンツ枠の実測前にmain自身のスクロール位置をリセットしておく
-      // ——そうしないと、直前のタブ操作等でmainがスクロールしたままだと
-      // 上端位置の実測がずれ、計算した高さがビューポートより過大/過小になる。
-      const mainEl = el.closest('main');
-      if (mainEl) mainEl.scrollTop = 0;
-      const rect = el.getBoundingClientRect();
-      const navEl = document.querySelector('nav');
-      const navHeight = navEl ? navEl.getBoundingClientRect().height : 0;
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-      const available = viewportHeight - rect.top - navHeight;
-      el.style.height = `${Math.max(200, available)}px`;
-    };
-
-    recompute();
-    window.addEventListener('resize', recompute);
-    window.visualViewport?.addEventListener('resize', recompute);
-    return () => {
-      window.removeEventListener('resize', recompute);
-      window.visualViewport?.removeEventListener('resize', recompute);
-    };
-  }, [viewMode, tasksQuery.isLoading, tasksQuery.isError]);
+  useFillViewportHeight(contentRef, [viewMode, tasksQuery.isLoading, tasksQuery.isError]);
 
   return (
     <DndContext
@@ -288,11 +264,10 @@ export function UpcomingRoute() {
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
+      <HeaderActions>
+        <CalendarVisibilityMenu />
+      </HeaderActions>
       <div className="flex h-full min-h-0 flex-col gap-3 p-4">
-        <h2 className="flex-shrink-0 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          予定
-        </h2>
-
         <div className="flex flex-shrink-0 items-center justify-between">
           <button
             type="button"
@@ -305,7 +280,7 @@ export function UpcomingRoute() {
           <button
             type="button"
             onClick={() => goToWeek(0)}
-            className="text-xs font-medium text-foreground hover:text-primary"
+            className="text-[11px] font-medium text-foreground hover:text-primary"
           >
             {weekOffset === 0 ? `今週（${weekRangeLabel}）` : weekRangeLabel}
           </button>
@@ -337,76 +312,57 @@ export function UpcomingRoute() {
         </div>
 
         <div className="flex flex-shrink-0 items-baseline justify-between pt-1">
-          <h3 className="text-sm font-semibold">{selectedLabel}</h3>
-          {selectedTasks.length > 0 ? (
+          <h3 className="text-[12.5px] font-semibold">{selectedLabel}</h3>
+          {selectedOwnTasks.length > 0 ? (
             <p
               className={cn(
-                'text-xs',
+                'text-[11px]',
                 selectedPct > 100 ? 'text-destructive' : 'text-muted-foreground',
               )}
             >
-              {selectedTasks.length}件・合計{totalMinutes}分（{selectedPct}%）
+              {selectedOwnTasks.length}件・合計{totalMinutes}分（{selectedPct}%）
             </p>
           ) : null}
         </div>
 
-        {/* リスト／タイムライン切り替え（下部のタブナビとは別の、ページ内タブ） */}
-        <div className="flex flex-shrink-0 gap-1 rounded-lg bg-muted p-1">
-          <button
-            type="button"
-            onClick={() => setViewMode('timeline')}
-            className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors',
-              viewMode === 'timeline'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <GanttChartSquare className="h-3.5 w-3.5" />
-            タイムライン
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('list')}
-            className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors',
-              viewMode === 'list'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <List className="h-3.5 w-3.5" />
-            リスト
-          </button>
-        </div>
+        <ViewToggle value={viewMode} onChange={setViewMode} />
 
         {tasksQuery.isLoading ? (
-          <div className="flex-shrink-0 rounded-lg border border-dashed border-border bg-card/40 p-6 text-center text-sm text-muted-foreground">
+          <div className="flex-shrink-0 rounded-lg border border-dashed border-border bg-card/40 p-6 text-center text-[12.5px] text-muted-foreground">
             読み込み中…
           </div>
         ) : tasksQuery.isError ? (
-          <div className="flex-shrink-0 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <div className="flex-shrink-0 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-[12.5px] text-destructive">
             タスクの読み込みに失敗しました：
             {tasksQuery.error instanceof Error ? tasksQuery.error.message : '不明なエラー'}
           </div>
         ) : viewMode === 'timeline' ? (
-          <div ref={contentRef} className="min-h-0 flex-1">
+          <div ref={contentRef} className="min-h-0 flex-none" data-timeline>
             <DayTimeline
-              date={selectedDate}
+              dates={[selectedDate]}
               tasks={selectedTasks}
-              onReschedule={handleReschedule}
+              selectedTaskId={selection?.taskId ?? null}
+              onSelectTask={(t, anchor) => {
+                // Picking a block discards an unsaved new-task slot, as in the calendar.
+                if (t && addSheetOpen) setAddSheetOpen(false);
+                setSelection(t ? { taskId: t.taskId, anchor } : null);
+              }}
+              onChangeTime={changeTaskTime}
+              onCreate={(slot) => {
+                setSelection(null);
+                openAddSheetWith(slot);
+              }}
+              draft={addSheetOpen ? addPrefill : null}
             />
           </div>
         ) : (
-          <div ref={contentRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+          <div ref={contentRef} className="min-h-0 flex-none space-y-2 overflow-y-auto">
             <p className="text-[11px] text-muted-foreground">
               タスクを長押しすると、上の日付にドラッグして移動できます
             </p>
             <TaskList
               tasks={selectedTasks}
               nextTaskId={null}
-              onDelete={(taskId) => deleteMutation.mutate(taskId)}
-              isDeleting={deleteMutation.isPending}
               emptyMessage="この日の予定はまだありません"
               draggable
             />
@@ -414,9 +370,15 @@ export function UpcomingRoute() {
         )}
       </div>
 
+      <TaskActionSheet
+        task={displayTasks.find((t) => t.taskId === selection?.taskId) ?? null}
+        anchor={selection?.anchor ?? null}
+        onClose={() => setSelection(null)}
+      />
+
       <DragOverlay>
         {draggedTask ? (
-          <div className="rounded-lg border border-primary bg-card px-3 py-2 text-sm font-medium shadow-lg">
+          <div className="rounded border border-border bg-card px-3 py-2 text-[12px] font-medium shadow-lg">
             {draggedTask.taskName}
           </div>
         ) : null}

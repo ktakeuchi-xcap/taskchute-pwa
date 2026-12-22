@@ -15,11 +15,23 @@ function defaultStartTime(): string {
   return toDatetimeLocalValue(ceilToNext15Minutes(new Date()));
 }
 
-export function AddTaskForm() {
+const ESTIMATE_CHIPS = [15, 30, 45, 60] as const;
+
+interface AddTaskFormProps {
+  /** Called after the task was added (e.g. to close the bottom sheet). */
+  onAdded?: () => void;
+  /** Pre-filled from the time grid (click / drag on empty space). */
+  initialStartTime?: Date;
+  initialMinutes?: number;
+}
+
+export function AddTaskForm({ onAdded, initialStartTime, initialMinutes }: AddTaskFormProps = {}) {
   const [name, setName] = useState('');
-  const [minutes, setMinutes] = useState('30');
+  const [minutes, setMinutes] = useState(String(initialMinutes ?? 30));
   const [category, setCategory] = useState('');
-  const [startTime, setStartTime] = useState(defaultStartTime);
+  const [startTime, setStartTime] = useState(() =>
+    initialStartTime ? toDatetimeLocalValue(initialStartTime) : defaultStartTime(),
+  );
   const [countsTowardWorkload, setCountsTowardWorkload] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -55,6 +67,7 @@ export function AddTaskForm() {
       setMinutes('30');
       setStartTime(defaultStartTime());
       setCountsTowardWorkload(true);
+      onAdded?.();
     } catch (err) {
       setServerError(err instanceof Error ? err.message : String(err));
     }
@@ -73,9 +86,11 @@ export function AddTaskForm() {
           onChange={(e) => setName(e.target.value)}
           placeholder="例：提案書の修正"
           required
+          // Picked a slot on the time grid → the name is the only thing left to type.
+          autoFocus={!!initialStartTime}
         />
         {fieldErrors.taskName ? (
-          <p className="text-xs text-destructive">{fieldErrors.taskName}</p>
+          <p className="text-[11px] text-destructive">{fieldErrors.taskName}</p>
         ) : null}
       </div>
 
@@ -95,8 +110,27 @@ export function AddTaskForm() {
             placeholder="30"
             required
           />
+          <div className="flex gap-1" role="group" aria-label="見積の候補">
+            {ESTIMATE_CHIPS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMinutes(String(m))}
+                aria-pressed={minutes === String(m)}
+                className={
+                  'relative h-[27px] flex-1 rounded-md border text-[12px] tabular-nums transition-colors ' +
+                  "before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] " +
+                  (minutes === String(m)
+                    ? 'border-[#4a4a4a] bg-[#3a3a3a] text-[#e6e6e6]'
+                    : 'border-[#303030] bg-[#262626] text-[#a3a3a3]')
+                }
+              >
+                {m}
+              </button>
+            ))}
+          </div>
           {fieldErrors.estimateMinutes ? (
-            <p className="text-xs text-destructive">{fieldErrors.estimateMinutes}</p>
+            <p className="text-[11px] text-destructive">{fieldErrors.estimateMinutes}</p>
           ) : null}
         </div>
 
@@ -106,7 +140,7 @@ export function AddTaskForm() {
             id="category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base fine:h-8 fine:rounded-md fine:px-2.5 fine:text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="">（未選択）</option>
             {(categoriesQuery.data ?? []).map((c) => (
@@ -132,7 +166,7 @@ export function AddTaskForm() {
         </p>
       </div>
 
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-[12.5px]">
         <input
           type="checkbox"
           checked={countsTowardWorkload}
@@ -147,12 +181,12 @@ export function AddTaskForm() {
       </Button>
 
       {serverError ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive">
           {serverError}
         </div>
       ) : null}
       {mutation.isSuccess && !mutation.isPending ? (
-        <div className="rounded-md border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-800">
+        <div className="rounded-md border border-[#6fae7b]/40 bg-[#334837] p-2 text-[11px] text-[#defee5]">
           タスクを追加しました ✓
         </div>
       ) : null}

@@ -54,7 +54,7 @@ export function GenerateRoutinesSection() {
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <span className="text-xs font-medium text-foreground">{routineWeekLabel}</span>
+        <span className="text-[11px] font-medium text-foreground">{routineWeekLabel}</span>
         <button
           type="button"
           aria-label="次の週へ"
@@ -76,7 +76,7 @@ export function GenerateRoutinesSection() {
           : `${weekOffsetLabel(routineWeekOffset)}のルーチンタスクを生成`}
       </Button>
       {routineFeedback ? (
-        <p className="mt-2 text-xs text-muted-foreground">{routineFeedback}</p>
+        <p className="mt-2 text-[11px] text-muted-foreground">{routineFeedback}</p>
       ) : null}
     </div>
   );

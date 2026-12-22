@@ -1,172 +1,120 @@
-import { Pencil, Scale, Tag, Trash2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState } from 'react';
+import { MoreHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatJst } from '@/lib/time/jst';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
-import { useCategoryColorMap } from '@/features/tasks/hooks/useCategoryColorMap';
-import { CategoryTag } from './CategoryTag';
+import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
+import { isPastEvent, PAST_TEXT_OPACITY, eventTone } from '@/features/tasks/eventTone';
+import { CategoryChip } from './CategoryChip';
 
 interface TaskRowProps {
   task: Task;
   isNext?: boolean;
-  onDelete?: (taskId: string) => void;
-  isDeleting?: boolean;
-  onEdit?: () => void;
-  /** Meeting tasks can't be edited, but can still have a 案件 tag assigned. */
-  onTagCategory?: () => void;
-  /** Meeting tasks can't be edited, but can still be opted out of workload totals. */
-  onSetWorkload?: () => void;
+  /** Shown as a ▶ button for a not-started, non-meeting task. */
+  onStart?: () => void;
+  isStarting?: boolean;
+  /** Opens the task's action sheet (edit / delete / 案件 / 工数). */
+  onOpenMenu?: (anchor: DOMRect) => void;
 }
 
-const STATUS_DOT: Record<TaskStatus, string> = {
-  [TaskStatus.NotStarted]: 'bg-gray-300',
-  [TaskStatus.InProgress]: 'bg-amber-500',
-  [TaskStatus.Done]: 'bg-emerald-500',
-};
-
+/**
+ * One task in list form, drawn with the same block anatomy as the day view
+ * (status-colored fill, 3.5px strip on the left edge, dimmed once its time
+ * has passed) so the list and the time grid read as one system.
+ */
 export function TaskRow({
   task,
   isNext = false,
-  onDelete,
-  isDeleting = false,
-  onEdit,
-  onTagCategory,
-  onSetWorkload,
+  onStart,
+  isStarting = false,
+  onOpenMenu,
 }: TaskRowProps) {
-  const isDone = task.status === TaskStatus.Done;
-  const isInProgress = task.status === TaskStatus.InProgress;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const isMeeting = task.source === TaskSource.Meeting;
-  const isAllDay = isMeeting && task.estimateMinutes === 0;
-  const categoryColorMap = useCategoryColorMap();
-
-  const handleDelete = () => {
-    const message = isDone
-      ? `「${task.taskName}」を削除しますか？完了済みの実績データも削除されます。この操作は取り消せません。`
-      : `「${task.taskName}」を削除しますか？この操作は取り消せません。`;
-    if (window.confirm(message)) {
-      onDelete?.(task.taskId);
-    }
-  };
-
-  if (isAllDay) {
-    return (
-      <div className="flex items-center gap-2 rounded-md border border-violet-200 bg-violet-50 px-3 py-1">
-        <span className="flex-shrink-0 rounded bg-violet-100 px-1 py-0.5 text-[10px] text-violet-700">
-          終日
-        </span>
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-violet-900">
-          {task.taskName}
-        </span>
-        {task.category ? (
-          <CategoryTag name={task.category} colorKey={categoryColorMap.get(task.category)} />
-        ) : null}
-        {onTagCategory ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6 flex-shrink-0 text-violet-700 hover:text-violet-900"
-            aria-label="案件を設定"
-            onClick={onTagCategory}
-          >
-            <Tag className="h-3.5 w-3.5" />
-          </Button>
-        ) : null}
-      </div>
-    );
-  }
+  const isAllDay = isAllDayMeeting(task);
+  const tone = eventTone(task);
+  const canStart = !!onStart && !isMeeting && task.status === TaskStatus.NotStarted;
+  const textOpacity = isPastEvent(task, now) ? PAST_TEXT_OPACITY : 1;
+  const time = isAllDay ? '終日' : formatJst(task.scheduledStartTime, 'HH:mm');
+  const meta = [
+    isAllDay
+      ? null
+      : `${formatJst(task.scheduledStartTime, 'HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}`,
+    isAllDay ? null : `${task.estimateMinutes}分`,
+    task.external ? task.external.calendarName : isMeeting ? '会議' : null,
+    task.countsTowardWorkload || task.external ? null : '工数対象外',
+  ]
+    .filter(Boolean)
+    .join('・');
 
   return (
     <div
       className={cn(
-        'flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 shadow-sm transition-opacity',
-        isDone && 'opacity-50',
-        isInProgress && 'border-amber-300 ring-1 ring-amber-200',
-        !isInProgress && !isDone && isNext && 'border-blue-300 ring-1 ring-blue-200',
+        'relative flex min-h-[44px] items-center overflow-hidden rounded',
+        isNext && 'outline outline-1 outline-white/25',
       )}
+      style={{ background: tone.fill }}
     >
-      <span className={cn('h-2.5 w-2.5 flex-shrink-0 rounded-full', STATUS_DOT[task.status])} />
-      <div className="min-w-0 flex-1">
-        <div className={cn('truncate text-sm font-medium', isDone && 'line-through')}>
-          {task.taskName}
-        </div>
-        <div className="text-[11px] text-muted-foreground">
-          {isMeeting ? (
-            <>
-              <span className="rounded bg-violet-100 px-1 py-0.5 text-violet-700">会議</span>
-              {' ・ '}
-            </>
-          ) : null}
-          {formatJst(task.scheduledStartTime, 'HH:mm')} –{' '}
-          {formatJst(task.scheduledEndTime, 'HH:mm')}
-          {' ・ '}
-          {task.estimateMinutes}分
-          {task.category ? (
-            <>
-              {' ・ '}
-              <CategoryTag name={task.category} colorKey={categoryColorMap.get(task.category)} />
-            </>
-          ) : null}
-          {!task.countsTowardWorkload ? (
-            <>
-              {' ・ '}
-              <span className="rounded bg-gray-100 px-1 py-0.5 text-gray-500">工数対象外</span>
-            </>
-          ) : null}
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-[3.5px]"
+        style={{ background: tone.bar }}
+      />
+      <div
+        className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2.5 pr-1"
+        style={{ opacity: textOpacity }}
+      >
+        <span
+          className="w-9 flex-shrink-0 text-[10.5px] font-medium tabular-nums"
+          style={{ color: tone.sub }}
+        >
+          {time}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div
+            className="flex min-w-0 items-center text-[10.5px] font-medium"
+            style={{ color: tone.title }}
+          >
+            {task.category ? <CategoryChip name={task.category} className="mr-1" /> : null}
+            <span className={cn('truncate', task.status === TaskStatus.Done && 'line-through')}>
+              {task.taskName}
+            </span>
+          </div>
+          <div className="truncate text-[9.5px] tabular-nums" style={{ color: tone.sub }}>
+            {meta}
+          </div>
         </div>
       </div>
-      <div className="flex flex-shrink-0 flex-col items-end gap-1">
-        {isInProgress && <Badge variant="progress">進行中</Badge>}
-        {isDone && <Badge variant="done">完了</Badge>}
-        {!isInProgress && !isDone && isNext && <Badge variant="next">次のタスク</Badge>}
-        {!isInProgress && !isDone && !isNext && (
-          <span className="text-[11px] text-muted-foreground">未着手</span>
-        )}
-      </div>
-      {onTagCategory && isMeeting ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 flex-shrink-0 text-muted-foreground hover:text-foreground"
-          aria-label="案件を設定"
-          onClick={onTagCategory}
+      {canStart ? (
+        <button
+          type="button"
+          aria-label={`「${task.taskName}」を開始`}
+          onClick={onStart}
+          disabled={isStarting}
+          className="flex h-11 w-11 flex-shrink-0 items-center justify-center disabled:opacity-50"
+          style={{ color: tone.bar }}
         >
-          <Tag className="h-4 w-4" />
-        </Button>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
+            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M10 8v8l6-4z" fill="currentColor" />
+          </svg>
+        </button>
       ) : null}
-      {onSetWorkload && isMeeting ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 flex-shrink-0 text-muted-foreground hover:text-foreground"
-          aria-label="工数への計上を設定"
-          onClick={onSetWorkload}
+      {onOpenMenu ? (
+        <button
+          type="button"
+          aria-label={`「${task.taskName}」の操作`}
+          onClick={(e) => onOpenMenu(e.currentTarget.getBoundingClientRect())}
+          className="flex h-11 w-9 flex-shrink-0 items-center justify-center"
+          style={{ color: tone.sub }}
         >
-          <Scale className="h-4 w-4" />
-        </Button>
-      ) : null}
-      {onEdit && !isMeeting ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 flex-shrink-0 text-muted-foreground hover:text-foreground"
-          aria-label="タスクを編集"
-          onClick={onEdit}
-        >
-          <Pencil className="h-4 w-4" />
-        </Button>
-      ) : null}
-      {onDelete && !isMeeting ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 flex-shrink-0 text-muted-foreground hover:text-destructive"
-          aria-label="タスクを削除"
-          onClick={handleDelete}
-          disabled={isDeleting}
-        >
-          <Trash2 className="h-4 w-4" />
-        </Button>
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
       ) : null}
     </div>
   );

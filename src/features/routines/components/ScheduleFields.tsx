@@ -50,7 +50,7 @@ export function ScheduleFields({
           id={`${idPrefix}-kind`}
           value={kind}
           onChange={(e) => onKindChange(e.target.value as ScheduleKind)}
-          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base fine:h-8 fine:rounded-md fine:px-2.5 fine:text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="businessDay">毎営業日</option>
           <option value="weekday">毎週◯曜日</option>
@@ -75,7 +75,7 @@ export function ScheduleFields({
                   type="button"
                   onClick={() => toggleWeekday(w)}
                   className={cn(
-                    'h-9 w-9 rounded-lg border text-sm font-medium transition-colors',
+                    'h-9 w-9 rounded-lg border text-[12.5px] font-medium transition-colors fine:h-7 fine:w-7 fine:rounded-md fine:text-[12px]',
                     active
                       ? 'border-primary bg-primary text-primary-foreground'
                       : 'border-input bg-background text-foreground hover:bg-accent',

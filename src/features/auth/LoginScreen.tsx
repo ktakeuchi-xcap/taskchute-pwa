@@ -31,13 +31,13 @@ export function LoginScreen() {
         <div className="text-center">
           <div className="text-3xl">⚡</div>
           <h1 className="mt-2 text-xl font-bold tracking-tight">Taskchute</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-[12.5px] text-muted-foreground">
             Google アカウントでサインインして始めましょう
           </p>
         </div>
 
         {configMissing ? (
-          <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-[11px] text-destructive">
             OAuth クライアントIDが未設定です。
             <br />
             <code className="font-mono">.env.local</code> に{' '}
@@ -59,7 +59,7 @@ export function LoginScreen() {
                 : 'Google でサインイン'}
             </Button>
             {errorMessage ? (
-              <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+              <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive">
                 {errorMessage}
               </div>
             ) : null}

@@ -66,13 +66,13 @@ describe('layoutDayTimeline', () => {
     }
   });
 
-  it('splits genuinely overlapping tasks into side-by-side columns', () => {
+  it('puts overlapping tasks that start close together side by side', () => {
     const a = makeTask({
       scheduledStartTime: new Date('2026-06-01T10:00:00+09:00'),
       scheduledEndTime: new Date('2026-06-01T11:00:00+09:00'),
     });
     const b = makeTask({
-      scheduledStartTime: new Date('2026-06-01T10:30:00+09:00'),
+      scheduledStartTime: new Date('2026-06-01T10:15:00+09:00'),
       scheduledEndTime: new Date('2026-06-01T11:30:00+09:00'),
     });
     const result = layoutDayTimeline([a, b], HOUR_HEIGHT);
@@ -102,6 +102,46 @@ describe('layoutDayTimeline', () => {
     const byId = new Map(result.map((r) => [r.task.taskId, r]));
     expect(byId.get(a.taskId)!.totalColumns).toBe(2);
     expect(byId.get(c.taskId)!.column).toBe(byId.get(a.taskId)!.column);
+  });
+
+  it('overlaps side-by-side pairs like the calendar app (0–75% and 50–100%)', () => {
+    const a = makeTask({
+      scheduledStartTime: new Date('2026-06-01T10:00:00+09:00'),
+      scheduledEndTime: new Date('2026-06-01T11:00:00+09:00'),
+    });
+    const b = makeTask({
+      scheduledStartTime: new Date('2026-06-01T10:15:00+09:00'),
+      scheduledEndTime: new Date('2026-06-01T11:00:00+09:00'),
+    });
+    const [ra, rb] = layoutDayTimeline([a, b], HOUR_HEIGHT);
+    expect([ra!.leftFrac, ra!.widthFrac]).toEqual([0, 0.75]);
+    expect([rb!.leftFrac, rb!.widthFrac]).toEqual([0.5, 0.5]);
+    expect(rb!.stackOrder).toBeGreaterThan(ra!.stackOrder);
+  });
+
+  it('nests a task that starts 30+ minutes into another one on top, at full width', () => {
+    // 15:45–16:45, 16:00–16:30 (close start → beside it), 16:30–17:30 (45 min later → nested)
+    const first = makeTask({
+      scheduledStartTime: new Date('2026-06-01T15:45:00+09:00'),
+      scheduledEndTime: new Date('2026-06-01T16:45:00+09:00'),
+    });
+    const beside = makeTask({
+      scheduledStartTime: new Date('2026-06-01T16:00:00+09:00'),
+      scheduledEndTime: new Date('2026-06-01T16:30:00+09:00'),
+    });
+    const later = makeTask({
+      scheduledStartTime: new Date('2026-06-01T16:30:00+09:00'),
+      scheduledEndTime: new Date('2026-06-01T17:30:00+09:00'),
+    });
+    const byId = new Map(
+      layoutDayTimeline([first, beside, later], HOUR_HEIGHT).map((r) => [r.task.taskId, r]),
+    );
+    expect(byId.get(first.taskId)!.nestLevel).toBe(0);
+    expect(byId.get(beside.taskId)!.column).toBe(1);
+    const nested = byId.get(later.taskId)!;
+    expect(nested.nestLevel).toBe(1);
+    expect([nested.leftFrac, nested.widthFrac]).toEqual([0, 1]);
+    expect(nested.stackOrder).toBeGreaterThan(byId.get(beside.taskId)!.stackOrder);
   });
 
   it('returns an empty array for no tasks', () => {

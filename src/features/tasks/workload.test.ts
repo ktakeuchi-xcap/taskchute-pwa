@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { jstDate } from '@/lib/time/jst';
 import {
+  estimateDayEndFromSchedule,
   DAILY_CAPACITY_MINUTES,
+  estimateDayEnd,
   expectedProgressPercent,
   sumEstimateMinutes,
   WORKDAY_START_HOUR,
@@ -68,5 +70,90 @@ describe('expectedProgressPercent', () => {
         (DAILY_CAPACITY_MINUTES + 60) * 60_000,
     );
     expect(expectedProgressPercent(after)).toBe(100);
+  });
+});
+
+describe('estimateDayEnd', () => {
+  const now = new Date('2026-07-15T14:32:00+09:00');
+
+  it('lays every unfinished task end to end from now', () => {
+    const result = estimateDayEnd(
+      [makeTask({ estimateMinutes: 30 }), makeTask({ taskId: 't2', estimateMinutes: 60 })],
+      now,
+    );
+    expect(result.remainingMinutes).toBe(90);
+    expect(result.endsAt).toEqual(new Date('2026-07-15T16:02:00+09:00'));
+  });
+
+  it('counts only the unspent part of an in-progress task', () => {
+    const result = estimateDayEnd(
+      [
+        makeTask({
+          status: TaskStatus.InProgress,
+          estimateMinutes: 30,
+          actualStartTime: new Date('2026-07-15T14:08:00+09:00'),
+        }),
+      ],
+      now,
+    );
+    expect(result.remainingMinutes).toBe(6);
+  });
+
+  it('never goes negative for an overrunning task', () => {
+    const result = estimateDayEnd(
+      [
+        makeTask({
+          status: TaskStatus.InProgress,
+          estimateMinutes: 15,
+          actualStartTime: new Date('2026-07-15T13:00:00+09:00'),
+        }),
+      ],
+      now,
+    );
+    expect(result.remainingMinutes).toBe(0);
+    expect(result.endsAt).toEqual(now);
+  });
+
+  it('skips done tasks and all-day meetings, but includes tasks not counted toward workload', () => {
+    const result = estimateDayEnd(
+      [
+        makeTask({ status: TaskStatus.Done, estimateMinutes: 60 }),
+        makeTask({ taskId: 'm', source: TaskSource.Meeting, estimateMinutes: 0 }),
+        makeTask({ taskId: 'x', estimateMinutes: 20, countsTowardWorkload: false }),
+      ],
+      now,
+    );
+    expect(result.remainingMinutes).toBe(20);
+  });
+});
+
+describe('estimateDayEndFromSchedule', () => {
+  it('lays the unfinished tasks end to end from the first scheduled start', () => {
+    const tasks = [
+      makeTask({
+        taskId: 'a',
+        scheduledStartTime: jstDate(2026, 12, 23, 9, 30),
+        estimateMinutes: 60,
+      }),
+      makeTask({
+        taskId: 'b',
+        scheduledStartTime: jstDate(2026, 12, 23, 13, 0),
+        estimateMinutes: 30,
+      }),
+      makeTask({
+        taskId: 'c',
+        scheduledStartTime: jstDate(2026, 12, 23, 9, 0),
+        estimateMinutes: 45,
+        status: TaskStatus.Done,
+      }),
+    ];
+    const est = estimateDayEndFromSchedule(tasks);
+    expect(est?.remainingMinutes).toBe(90);
+    expect(est?.endsAt).toEqual(jstDate(2026, 12, 23, 11, 0));
+  });
+
+  it('is null when nothing is left', () => {
+    expect(estimateDayEndFromSchedule([makeTask({ status: TaskStatus.Done })])).toBeNull();
+    expect(estimateDayEndFromSchedule([])).toBeNull();
   });
 });
