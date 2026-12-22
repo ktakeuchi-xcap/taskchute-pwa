@@ -6,7 +6,7 @@ import { ReportSettingsManager } from '@/features/reports/components/ReportSetti
 
 export function SettingsRoute() {
   return (
-    <div className="space-y-3 p-4">
+    <div className="space-y-3 p-4 md:mx-auto md:max-w-[720px]">
       <CollapsibleSection title="案件マスタ">
         <CategoryManager />
       </CollapsibleSection>

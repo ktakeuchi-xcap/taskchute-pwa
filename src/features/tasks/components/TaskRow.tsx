@@ -10,6 +10,7 @@ import {
   isPastEvent,
   PAST_TEXT_OPACITY,
 } from '@/features/tasks/eventTone';
+import { CategoryChip } from './CategoryChip';
 
 interface TaskRowProps {
   task: Task;
@@ -51,7 +52,6 @@ export function TaskRow({
       : `${formatJst(task.scheduledStartTime, 'HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}`,
     isAllDay ? null : `${task.estimateMinutes}分`,
     isMeeting ? '会議' : null,
-    task.category,
     task.countsTowardWorkload ? null : '工数対象外',
   ]
     .filter(Boolean)
@@ -82,13 +82,15 @@ export function TaskRow({
         </span>
         <div className="min-w-0 flex-1">
           <div
-            className={cn(
-              'truncate text-[12px] font-medium',
-              task.status === TaskStatus.Done && 'line-through',
-            )}
+            className="flex min-w-0 items-center text-[12px] font-medium"
             style={{ color: tone.title }}
           >
-            {task.taskName}
+            {task.category ? (
+              <CategoryChip name={task.category} size="md" className="mr-1.5" />
+            ) : null}
+            <span className={cn('truncate', task.status === TaskStatus.Done && 'line-through')}>
+              {task.taskName}
+            </span>
           </div>
           <div className="truncate text-[9.5px] tabular-nums" style={{ color: tone.sub }}>
             {meta}

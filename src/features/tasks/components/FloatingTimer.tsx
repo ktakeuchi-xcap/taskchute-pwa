@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ExternalLink, Minus, Timer } from 'lucide-react';
 import { useUIStore } from '@/store/uiStore';
+import { useIsWide } from '@/hooks/useIsWide';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
 import { useEndTask } from '@/features/tasks/hooks/useTaskMutations';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
@@ -20,6 +21,7 @@ export function FloatingTimer() {
   const tasksQuery = useTasks();
   const endMutation = useEndTask();
   const [minimized, setMinimized] = useState(false);
+  const wide = useIsWide();
 
   const currentItems = (tasksQuery.data ?? []).filter((t) => t.status === TaskStatus.InProgress);
 
@@ -34,7 +36,7 @@ export function FloatingTimer() {
         className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-[10px] border border-[#303030] bg-[#252525] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
         style={{
           bottom: 'calc(env(safe-area-inset-bottom) + 136px)',
-          right: 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+          right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
         }}
       >
         <Timer className="h-[18px] w-[18px] text-[#e8b931]" />
@@ -52,7 +54,7 @@ export function FloatingTimer() {
       className="fixed z-30 flex w-60 flex-col gap-1.5"
       style={{
         bottom: 'calc(env(safe-area-inset-bottom) + 136px)',
-        right: 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+        right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
       }}
     >
       {currentItems.map((item, i) => (
@@ -132,6 +134,7 @@ function FloatingTimerCard({
           startedAt={startedAt}
           estimateMinutes={task.estimateMinutes}
           barColor={tone.bar}
+          seed={`${task.taskId}@${startedAt.toISOString()}`}
           size={20}
         />
       </div>

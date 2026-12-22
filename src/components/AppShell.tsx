@@ -8,6 +8,7 @@ import { describeError } from '@/lib/google/errors';
 import { HeaderSlotContext } from '@/components/headerSlotContext';
 import { AddSheet } from '@/components/AddSheet';
 import { UndoDeleteToast } from '@/features/tasks/components/UndoDeleteToast';
+import { useIsWide } from '@/hooks/useIsWide';
 
 const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'today', label: '今日' },
@@ -57,11 +58,12 @@ export function AppShell({ children }: AppShellProps) {
   const syncLabel = lastSyncedAt
     ? `同期する（最終同期 ${formatJst(lastSyncedAt, 'HH:mm')}）`
     : '同期する';
+  const wide = useIsWide();
   const pageTitle = TABS.find((t) => t.id === currentTab)?.label ?? '';
 
   return (
     <div className="min-h-dvh w-full bg-background">
-      <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-background md:border-x md:border-[#222222]">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-background md:max-w-none">
         <header
           className="sticky top-0 z-20 bg-background"
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
@@ -112,17 +114,17 @@ export function AppShell({ children }: AppShellProps) {
           className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-[10px] border border-[#303030] bg-[#262626] text-[#d4d4d4] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
           style={{
             bottom: 'calc(env(safe-area-inset-bottom) + 80px)',
-            right: 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+            right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
           }}
         >
           <Plus className="h-[18px] w-[18px]" />
         </button>
 
         <nav
-          className="fixed bottom-0 left-1/2 z-20 w-full max-w-[480px] -translate-x-1/2 border-t border-[#222222] bg-background"
+          className="fixed bottom-0 left-1/2 z-20 w-full max-w-[480px] -translate-x-1/2 border-t border-[#222222] bg-background md:max-w-none"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
-          <div className="flex h-16">
+          <div className="mx-auto flex h-16 max-w-[640px]">
             {TABS.map(({ id, label }) => {
               const active = currentTab === id;
               return (

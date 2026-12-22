@@ -20,13 +20,18 @@ const ESTIMATE_CHIPS = [15, 30, 45, 60] as const;
 interface AddTaskFormProps {
   /** Called after the task was added (e.g. to close the bottom sheet). */
   onAdded?: () => void;
+  /** Pre-filled from the time grid (click / drag on empty space). */
+  initialStartTime?: Date;
+  initialMinutes?: number;
 }
 
-export function AddTaskForm({ onAdded }: AddTaskFormProps = {}) {
+export function AddTaskForm({ onAdded, initialStartTime, initialMinutes }: AddTaskFormProps = {}) {
   const [name, setName] = useState('');
-  const [minutes, setMinutes] = useState('30');
+  const [minutes, setMinutes] = useState(String(initialMinutes ?? 30));
   const [category, setCategory] = useState('');
-  const [startTime, setStartTime] = useState(defaultStartTime);
+  const [startTime, setStartTime] = useState(() =>
+    initialStartTime ? toDatetimeLocalValue(initialStartTime) : defaultStartTime(),
+  );
   const [countsTowardWorkload, setCountsTowardWorkload] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -81,6 +86,8 @@ export function AddTaskForm({ onAdded }: AddTaskFormProps = {}) {
           onChange={(e) => setName(e.target.value)}
           placeholder="例：提案書の修正"
           required
+          // Picked a slot on the time grid → the name is the only thing left to type.
+          autoFocus={!!initialStartTime}
         />
         {fieldErrors.taskName ? (
           <p className="text-xs text-destructive">{fieldErrors.taskName}</p>

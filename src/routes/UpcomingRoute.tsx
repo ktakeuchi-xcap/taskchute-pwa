@@ -17,6 +17,8 @@ import { useFillViewportHeight } from '@/hooks/useFillViewportHeight';
 import { formatJst, jstDate, jstIsoDayOfWeek, startOfJstWeek, WEEKDAY_JA } from '@/lib/time/jst';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
 import { useUpdateTask } from '@/features/tasks/hooks/useTaskMutations';
+import { useChangeTaskTime } from '@/features/tasks/hooks/useChangeTaskTime';
+import { useUIStore } from '@/store/uiStore';
 import { useWithoutPendingDeletes } from '@/features/tasks/hooks/useDeleteWithUndo';
 import { TaskActionSheet } from '@/features/tasks/components/TaskActionSheet';
 import { ViewToggle, type DayViewMode } from '@/features/tasks/components/ViewToggle';
@@ -136,7 +138,13 @@ export function UpcomingRoute() {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const tasksQuery = useTasks();
-  const [sheetTaskId, setSheetTaskId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ taskId: string; anchor: DOMRect | null } | null>(
+    null,
+  );
+  const changeTaskTime = useChangeTaskTime();
+  const addSheetOpen = useUIStore((s) => s.addSheetOpen);
+  const addPrefill = useUIStore((s) => s.addPrefill);
+  const openAddSheetWith = useUIStore((s) => s.openAddSheetWith);
   const updateMutation = useUpdateTask();
 
   // Delay-based activation lets a plain tap (e.g. the edit/delete buttons)
@@ -230,28 +238,6 @@ export function UpcomingRoute() {
 
   // タイムライン上でタスクを縦にドラッグしたときの時刻変更（同じ日のまま、
   // 見積分数＝所要時間は変えず開始時刻だけを移動する）。
-  const handleReschedule = (task: Task, minutesOfDay: number) => {
-    const hour = Math.floor(minutesOfDay / 60);
-    const minute = minutesOfDay % 60;
-    const newStart = jstDate(
-      Number(formatJst(task.scheduledStartTime, 'yyyy')),
-      Number(formatJst(task.scheduledStartTime, 'M')),
-      Number(formatJst(task.scheduledStartTime, 'd')),
-      hour,
-      minute,
-    );
-    if (newStart.getTime() === task.scheduledStartTime.getTime()) return; // 元の時刻のまま離した場合は何もしない
-    updateMutation.mutate({
-      taskId: task.taskId,
-      input: {
-        taskName: task.taskName,
-        estimateMinutes: task.estimateMinutes,
-        category: task.category ?? undefined,
-        startTime: newStart,
-      },
-    });
-  };
-
   useFillViewportHeight(contentRef, [viewMode, tasksQuery.isLoading, tasksQuery.isError]);
 
   return (
@@ -337,12 +323,18 @@ export function UpcomingRoute() {
             {tasksQuery.error instanceof Error ? tasksQuery.error.message : '不明なエラー'}
           </div>
         ) : viewMode === 'timeline' ? (
-          <div ref={contentRef} className="min-h-0 flex-none">
+          <div ref={contentRef} className="min-h-0 flex-none" data-timeline>
             <DayTimeline
-              date={selectedDate}
+              dates={[selectedDate]}
               tasks={selectedTasks}
-              onReschedule={handleReschedule}
-              onSelectTask={(t) => setSheetTaskId(t.taskId)}
+              selectedTaskId={selection?.taskId ?? null}
+              onSelectTask={(t, anchor) => setSelection(t ? { taskId: t.taskId, anchor } : null)}
+              onChangeTime={changeTaskTime}
+              onCreate={(slot) => {
+                setSelection(null);
+                openAddSheetWith(slot);
+              }}
+              draft={addSheetOpen ? addPrefill : null}
             />
           </div>
         ) : (
@@ -361,8 +353,9 @@ export function UpcomingRoute() {
       </div>
 
       <TaskActionSheet
-        task={visibleTasks.find((t) => t.taskId === sheetTaskId) ?? null}
-        onClose={() => setSheetTaskId(null)}
+        task={visibleTasks.find((t) => t.taskId === selection?.taskId) ?? null}
+        anchor={selection?.anchor ?? null}
+        onClose={() => setSelection(null)}
       />
 
       <DragOverlay>

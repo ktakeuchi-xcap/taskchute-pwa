@@ -248,3 +248,46 @@
     -webkit-tap-highlight-color: transparent;
   }
 }
+
+/* Playful variants of the running-task progress line (ProgressStrip.tsx). */
+@keyframes tc-flow {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes tc-slide {
+  to {
+    background-position: 16px 0;
+  }
+}
+@keyframes tc-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes tc-crawl {
+  0%,
+  100% {
+    background-position: 0 0;
+  }
+  50% {
+    background-position: 4px 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tc-progress-rainbow {
+    animation: tc-flow 3s linear infinite;
+  }
+  .tc-progress-candy {
+    animation: tc-slide 0.8s linear infinite;
+  }
+  .tc-progress-inchworm {
+    animation: tc-crawl 1.2s steps(2) infinite;
+  }
+  .tc-progress-comet .tc-progress-head {
+    animation: tc-blink 1.2s ease-in-out infinite;
+  }
+  .tc-progress-eater .tc-progress-head {
+    animation: tc-blink 0.35s steps(1) infinite;
+  }
+}

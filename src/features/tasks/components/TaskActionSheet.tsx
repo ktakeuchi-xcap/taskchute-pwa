@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Pencil, Play, Scale, Square, Tag, Trash2 } from 'lucide-react';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { AnchoredCard } from '@/components/ui/anchored-card';
+import { CategoryChip } from './CategoryChip';
 import { cn } from '@/lib/utils';
 import { formatJst } from '@/lib/time/jst';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
@@ -24,6 +26,11 @@ interface TaskActionSheetProps {
   /** The task to act on; null keeps the sheet closed. */
   task: Task | null;
   onClose: () => void;
+  /**
+   * Where the task was clicked on screen. On a wide screen the details open
+   * beside it as a card (desktop-calendar style); otherwise as a bottom sheet.
+   */
+  anchor?: DOMRect | null;
 }
 
 /**
@@ -32,7 +39,7 @@ interface TaskActionSheetProps {
  * buttons each list row used to carry. Every action calls the same
  * mutation the old buttons/forms did — only where it's reached from changed.
  */
-export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
+export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionSheetProps) {
   const [mode, setMode] = useState<Mode>('menu');
   const startMutation = useStartTask();
   const endMutation = useEndTask();
@@ -63,18 +70,23 @@ export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
         style={{ background: tone.bar }}
       />
       <span className="min-w-0">
-        <span className="block break-words">{task.taskName}</span>
+        <span className="block break-words">
+          {task.category ? (
+            <CategoryChip name={task.category} size="md" className="mr-1.5 -translate-y-px" />
+          ) : null}
+          {task.taskName}
+        </span>
         <span className="mt-0.5 block text-[11px] font-normal tabular-nums text-muted-foreground">
           {isMeeting ? '会議' : STATUS_LABEL[task.status]}・{when}
-          {task.category ? `・${task.category}` : ''}
           {!task.countsTowardWorkload ? '・工数対象外' : ''}
         </span>
       </span>
     </span>
   );
 
-  return (
-    <BottomSheet open onClose={onClose} title={title}>
+  const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+  const body = (
+    <>
       {mode === 'edit' ? (
         <EditTaskForm task={task} onCancel={() => setMode('menu')} onSaved={onClose} />
       ) : mode === 'category' ? (
@@ -145,6 +157,16 @@ export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
           ) : null}
         </div>
       )}
+    </>
+  );
+
+  return anchor && wide ? (
+    <AnchoredCard anchor={anchor} onClose={onClose} title={title}>
+      {body}
+    </AnchoredCard>
+  ) : (
+    <BottomSheet open onClose={onClose} title={title}>
+      {body}
     </BottomSheet>
   );
 }

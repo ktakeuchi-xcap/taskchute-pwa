@@ -17,7 +17,8 @@ import { estimateDayEnd } from '@/features/tasks/workload';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
 import { formatJst } from '@/lib/time/jst';
-import { useUIStore } from '@/store/uiStore';
+import { MAX_TODAY_DAYS, useUIStore } from '@/store/uiStore';
+import { useChangeTaskTime } from '@/features/tasks/hooks/useChangeTaskTime';
 
 function partition(tasks: Task[], dayKey: string) {
   const todays = tasks.filter((t) => formatJst(t.scheduledStartTime, 'yyyy-MM-dd') === dayKey);
@@ -78,13 +79,25 @@ function HeaderButton({
   );
 }
 
+const isTypingTarget = (el: EventTarget | null) =>
+  el instanceof HTMLElement &&
+  (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
 export function TodayRoute() {
   const tasksQuery = useTasks();
   const waitingQuery = useWaitingTasks();
   const todayView = useUIStore((s) => s.todayView);
   const setTodayView = useUIStore((s) => s.setTodayView);
+  const days = useUIStore((s) => s.todayDays);
+  const setDays = useUIStore((s) => s.setTodayDays);
+  const addSheetOpen = useUIStore((s) => s.addSheetOpen);
+  const addPrefill = useUIStore((s) => s.addPrefill);
+  const openAddSheetWith = useUIStore((s) => s.openAddSheetWith);
+  const changeTaskTime = useChangeTaskTime();
   const [dayOffset, setDayOffset] = useState(0);
-  const [sheetTaskId, setSheetTaskId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ taskId: string; anchor: DOMRect | null } | null>(
+    null,
+  );
   const [now, setNow] = useState(() => new Date());
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -94,12 +107,18 @@ export function TodayRoute() {
   }, []);
 
   const date = useMemo(() => addDays(now, dayOffset), [now, dayOffset]);
+  const dates = useMemo(
+    () => Array.from({ length: days }, (_, i) => addDays(date, i)),
+    [date, days],
+  );
   const dayKey = formatJst(date, 'yyyy-MM-dd');
-  const isToday = dayOffset === 0;
+  // Today is somewhere among the shown columns.
+  const todayShown = dayOffset <= 0 && dayOffset + days > 0;
 
   const tasks = useWithoutPendingDeletes(tasksQuery.data);
   const p = useMemo(() => partition(tasks, dayKey), [tasks, dayKey]);
-  const dayEnd = useMemo(() => estimateDayEnd(p.todays, now), [p.todays, now]);
+  const todayP = useMemo(() => partition(tasks, formatJst(now, 'yyyy-MM-dd')), [tasks, now]);
+  const dayEnd = useMemo(() => estimateDayEnd(todayP.todays, now), [todayP.todays, now]);
 
   const allDayTasks = p.activeTasks.filter((t) => isAllDayMeeting(t));
   const timedActiveTasks = p.activeTasks.filter((t) => !isAllDayMeeting(t));
@@ -114,33 +133,82 @@ export function TodayRoute() {
 
   useFillViewportHeight(contentRef, [todayView, tasksQuery.isLoading, tasksQuery.isError]);
 
-  const nowPanel = isToday ? (
+  // Calendar-style keys (mainly for PC): 1–9 = number of days shown,
+  // T = today, ←/→ = previous/next range. Ignored while typing or while a
+  // sheet/card is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (/^[1-9]$/.test(e.key)) {
+        setDays(Number(e.key));
+        setTodayView('timeline');
+      } else if (e.key === 't' || e.key === 'T') {
+        setDayOffset(0);
+      } else if (e.key === 'ArrowLeft') {
+        setDayOffset((d) => d - days);
+      } else if (e.key === 'ArrowRight') {
+        setDayOffset((d) => d + days);
+      } else {
+        return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [days, setDays, setTodayView]);
+
+  const nowPanel = todayShown ? (
     <NowPanel
-      currentTasks={p.currentTasks}
-      currentMeeting={p.currentMeeting}
-      next={p.next}
-      nextManual={p.nextManual}
-      allDone={p.allDone}
+      currentTasks={todayP.currentTasks}
+      currentMeeting={todayP.currentMeeting}
+      next={todayP.next}
+      nextManual={todayP.nextManual}
+      allDone={todayP.allDone}
     />
   ) : null;
+
+  const selectedTask = selection
+    ? (tasks.find((t) => t.taskId === selection.taskId) ?? null)
+    : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <HeaderTitle>{formatJst(date, 'yyyy M月')}</HeaderTitle>
       <HeaderActions>
+        <label
+          className="flex h-11 items-center px-1"
+          title="表示する日数（数字キー 1〜9 でも切り替え）"
+        >
+          <span className="sr-only">表示する日数</span>
+          <select
+            value={days}
+            onChange={(e) => {
+              setDays(Number(e.target.value));
+              setTodayView('timeline');
+            }}
+            className="h-[27px] appearance-none rounded-md border border-[#303030] bg-[#262626] px-2 text-center text-[12px] text-[#d4d4d4] outline-none"
+          >
+            {Array.from({ length: MAX_TODAY_DAYS }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                {n}日
+              </option>
+            ))}
+          </select>
+        </label>
         <HeaderButton label="今日に戻る" onClick={() => setDayOffset(0)} wide>
           <span className="flex h-[27px] w-[45px] items-center justify-center rounded-md border border-[#303030] bg-[#262626] text-[12px] text-[#d4d4d4]">
             今日
           </span>
         </HeaderButton>
-        <HeaderButton label="前の日" onClick={() => setDayOffset((d) => d - 1)}>
+        <HeaderButton label="前へ" onClick={() => setDayOffset((d) => d - days)}>
           <ChevronLeft className="h-3.5 w-3.5" />
         </HeaderButton>
-        <HeaderButton label="次の日" onClick={() => setDayOffset((d) => d + 1)}>
+        <HeaderButton label="次へ" onClick={() => setDayOffset((d) => d + days)}>
           <ChevronRight className="h-3.5 w-3.5" />
         </HeaderButton>
       </HeaderActions>
-      {isToday && dayEnd.remainingMinutes > 0 ? (
+      {todayShown && dayEnd.remainingMinutes > 0 ? (
         <HeaderAside>
           終了見込み <span className="text-[#d4d4d4]">{formatJst(dayEnd.endsAt, 'HH:mm')}</span>
           ・残り
@@ -149,7 +217,7 @@ export function TodayRoute() {
       ) : null}
 
       <div className="flex-shrink-0 px-3 pb-2">
-        <ViewToggle value={todayView} onChange={setTodayView} />
+        <ViewToggle value={todayView} onChange={setTodayView} className="md:max-w-[320px]" />
       </div>
 
       {tasksQuery.isLoading ? (
@@ -162,15 +230,23 @@ export function TodayRoute() {
           {tasksQuery.error instanceof Error ? tasksQuery.error.message : '不明なエラー'}
         </div>
       ) : todayView === 'timeline' ? (
-        <div ref={contentRef} className="min-h-0 flex-none">
+        <div ref={contentRef} className="min-h-0 flex-none" data-timeline>
           <DayTimeline
-            date={date}
-            tasks={p.todays}
+            dates={dates}
+            tasks={tasks}
             showDayHeader
-            onSelectTask={(t) => setSheetTaskId(t.taskId)}
+            selectedTaskId={selection?.taskId ?? null}
+            onSelectTask={(t, anchor) => setSelection(t ? { taskId: t.taskId, anchor } : null)}
+            onChangeTime={changeTaskTime}
+            onCreate={(slot) => {
+              setSelection(null);
+              openAddSheetWith(slot);
+            }}
+            draft={addSheetOpen ? addPrefill : null}
+            onShiftDays={(delta) => setDayOffset((d) => d + delta)}
             overlay={
               nowPanel ? (
-                <div className="pointer-events-none absolute left-[68px] right-2 top-1.5 z-10">
+                <div className="pointer-events-none absolute left-[68px] right-2 top-1.5 z-10 max-w-[400px]">
                   {nowPanel}
                 </div>
               ) : null
@@ -178,14 +254,23 @@ export function TodayRoute() {
           />
         </div>
       ) : (
-        <div ref={contentRef} className="min-h-0 flex-none space-y-4 overflow-y-auto px-3 pb-4">
-          {nowPanel}
+        <div
+          ref={contentRef}
+          className="min-h-0 flex-none space-y-4 overflow-y-auto px-3 pb-4 md:mx-auto md:w-full md:max-w-[720px]"
+        >
+          {dayOffset === 0 ? nowPanel : null}
 
           {allDayTasks.length > 0 ? (
             <section>
               <h2 className="mb-1.5 text-[11px] font-medium text-muted-foreground">終日</h2>
               <TaskList tasks={allDayTasks} nextTaskId={null} />
             </section>
+          ) : null}
+
+          {p.doneTasks.length > 0 ? (
+            <CollapsibleSection title={`完了済み（${p.doneTasks.length}件）`}>
+              <TaskList tasks={p.doneTasks} nextTaskId={null} />
+            </CollapsibleSection>
           ) : null}
 
           <section>
@@ -201,13 +286,7 @@ export function TodayRoute() {
             />
           </section>
 
-          {p.doneTasks.length > 0 ? (
-            <CollapsibleSection title={`完了済み（${p.doneTasks.length}件）`}>
-              <TaskList tasks={p.doneTasks} nextTaskId={null} />
-            </CollapsibleSection>
-          ) : null}
-
-          {isToday && dueWaitingTasks.length > 0 ? (
+          {dayOffset === 0 && dueWaitingTasks.length > 0 ? (
             <section>
               <h2 className="mb-1.5 text-[11px] font-medium text-muted-foreground">
                 本日の確認待ち
@@ -219,8 +298,9 @@ export function TodayRoute() {
       )}
 
       <TaskActionSheet
-        task={tasks.find((t) => t.taskId === sheetTaskId) ?? null}
-        onClose={() => setSheetTaskId(null)}
+        task={selectedTask}
+        anchor={selection?.anchor ?? null}
+        onClose={() => setSelection(null)}
       />
     </div>
   );

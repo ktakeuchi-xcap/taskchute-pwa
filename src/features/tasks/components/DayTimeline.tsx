@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { addDays } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { formatJst, jstIsoDayOfWeek, WEEKDAY_JA } from '@/lib/time/jst';
+import { formatJst, jstDate, jstIsoDayOfWeek, WEEKDAY_JA } from '@/lib/time/jst';
 import { TaskSource, type Task } from '@/features/tasks/types';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { layoutDayTimeline } from '@/features/tasks/dayTimelineLayout';
@@ -10,16 +11,37 @@ import {
   isPastEvent,
   PAST_TEXT_OPACITY,
 } from '@/features/tasks/eventTone';
+import { CategoryChip } from './CategoryChip';
+
+/** A not-yet-created task's slot, drawn as a placeholder while its form is open. */
+export interface DraftSlot {
+  startTime: Date;
+  estimateMinutes: number;
+}
 
 interface DayTimelineProps {
-  /** The day being shown — only used to detect "today" for the now-line and the initial scroll target. */
-  date: Date;
-  /** That day's tasks/meetings (all-day ones are split out into their own strip automatically). */
+  /** The day columns shown, left to right. */
+  dates: Date[];
+  /** Tasks/meetings of any day — each column picks its own; all-day ones go to the 終日 row. */
   tasks: Task[];
-  /** Called after a task block is dragged to a new time (same day, duration unchanged). Meetings are never draggable. */
-  onReschedule?: (task: Task, minutesOfDay: number) => void;
-  /** Called when a block (or an all-day chip) is tapped. */
-  onSelectTask?: (task: Task) => void;
+  /** The selected block, drawn solid. */
+  selectedTaskId?: string | null;
+  /** A block was clicked (with its on-screen rect, to anchor a detail card), or the selection was cleared (null). */
+  onSelectTask?: (task: Task | null, anchor: DOMRect | null) => void;
+  /**
+   * Enables moving (drag a block) and resizing (drag a selected block's
+   * top/bottom edge) of non-meeting tasks. Called once, on release.
+   */
+  onChangeTime?: (task: Task, startTime: Date, estimateMinutes: number) => void;
+  /**
+   * Enables creating from empty grid: a click makes a 30-minute slot, a drag
+   * sizes it in 15-minute steps. Called on release with the slot.
+   */
+  onCreate?: (slot: DraftSlot) => void;
+  /** Placeholder for a slot whose add form is open. */
+  draft?: DraftSlot | null;
+  /** Enables horizontal swipe / trackpad scroll between days; called with the number of days to move. */
+  onShiftDays?: (delta: number) => void;
   /** Rendered over the top of the scrolling grid (e.g. the 今日 tab's floating current-task panel). */
   overlay?: ReactNode;
   /** Shows the "JST ・ 火 [22]" row above the 終日 row (the 今日 tab; 予定 has its own week strip). */
@@ -28,8 +50,9 @@ interface DayTimelineProps {
 
 // Sizes measured from the calendar app this view follows (CSS px).
 const HOUR_HEIGHT_PX = 43;
+const DAY_MINUTES = 24 * 60;
 const DAY_HEIGHT_PX = 24 * HOUR_HEIGHT_PX;
-/** Width of the time-label column; the day column's left rule sits on this line. */
+/** Width of the time-label column; the first day column's left rule sits on this line. */
 const GUTTER_PX = 64;
 /** Vertical breathing room between back-to-back blocks. */
 const BLOCK_GAP_PX = 2.5;
@@ -38,57 +61,124 @@ const MIN_BLOCK_HEIGHT_PX = 9 + BLOCK_GAP_PX;
 /** Blocks at least this tall get a second line (time range); shorter ones put the start time after the title. */
 const TWO_LINE_MIN_HEIGHT_PX = 30;
 const DEFAULT_SCROLL_HOUR = 7;
-// Dragged blocks snap to the same 15-minute grid as new-task start times (REQ-07).
+// Moves, resizes and new slots snap to the same 15-minute grid as new-task start times (REQ-07).
 const SNAP_MINUTES = 15;
+/** Same bounds as the estimate field (TaskInputSchema). */
+const MIN_DURATION = SNAP_MINUTES;
+const MAX_DURATION = 480;
+/** A plain click on empty grid makes a slot of the add form's default length. */
+const CLICK_CREATE_MINUTES = 30;
+/** Touch needs a press-and-hold before a drag starts, so a swipe still scrolls. */
+const TOUCH_HOLD_MS = 250;
+/** A mouse drag starts once the pointer has moved this far. */
+const MOUSE_DRAG_THRESHOLD_PX = 4;
+/** How close to the grid's top/bottom edge a drag auto-scrolls. */
+const AUTOSCROLL_EDGE_PX = 40;
 
-function minutesFromTopPx(topPx: number): number {
-  const raw = (topPx / HOUR_HEIGHT_PX) * 60;
-  return Math.max(0, Math.round(raw / SNAP_MINUTES) * SNAP_MINUTES);
+const dayKeyOf = (d: Date) => formatJst(d, 'yyyy-MM-dd');
+const minutesOfDay = (d: Date) => Number(formatJst(d, 'H')) * 60 + Number(formatJst(d, 'm'));
+const snap = (minutes: number) => Math.round(minutes / SNAP_MINUTES) * SNAP_MINUTES;
+const floorSnap = (minutes: number) => Math.floor(minutes / SNAP_MINUTES) * SNAP_MINUTES;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+function dateAtMinutes(day: Date, minutes: number): Date {
+  return jstDate(
+    Number(formatJst(day, 'yyyy')),
+    Number(formatJst(day, 'M')),
+    Number(formatJst(day, 'd')),
+    Math.floor(minutes / 60),
+    minutes % 60,
+  );
 }
 
-function formatMinutesOfDay(minutes: number): string {
+function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-interface DragState {
-  taskId: string;
-  startClientY: number;
-  startTop: number;
-  liveTop: number;
-  height: number;
+type ActiveKind = 'move' | 'resize-top' | 'resize-bottom' | 'create';
+
+interface Gesture {
+  kind: ActiveKind | 'pending' | 'create-pending';
+  /** null while creating. */
+  task: Task | null;
+  el: HTMLElement;
+  pointerId: number;
+  pointerType: string;
+  x0: number;
+  y0: number;
+  holdTimer: number | null;
+  origCol: number;
+  origStart: number;
+  origDuration: number;
+}
+
+interface Preview {
+  /** null for a new slot being drawn. */
+  taskId: string | null;
+  col: number;
+  start: number;
+  duration: number;
+}
+
+interface Swipe {
+  pointerId: number;
+  x0: number;
+  y0: number;
+  axis: 'x' | 'y' | null;
 }
 
 /**
- * A calendar-style day view on the dark canvas: an hour-ruled time axis
- * with each task/meeting positioned and sized by its scheduled start/end
- * (via layoutDayTimeline). Block anatomy, sizes and colors follow the
- * calendar app the UI is modeled on — see eventTone.ts for the colors.
- * All-day meetings sit in a separate 終日 row above the ruled area.
+ * A calendar-style time grid on the dark canvas: an hour-ruled axis with
+ * one column per day and each task/meeting positioned and sized by its
+ * scheduled start/end (via layoutDayTimeline). Block anatomy, sizes and
+ * colors follow the calendar app the UI is modeled on (eventTone.ts).
  *
- * Fills whatever height its parent gives it (h-full); only the ruled grid
- * scrolls internally.
+ * Interaction, also after that app:
+ * - click a block to select it (solid fill) — the parent shows its details;
+ * - drag a block to move it, across days too (mouse: immediately; touch:
+ *   after a short hold so a swipe still scrolls);
+ * - drag a selected block's top/bottom edge to change its length;
+ * - click or drag on empty grid to create a task there;
+ * - swipe / trackpad-scroll sideways to move between days.
+ * Meetings follow their calendar and are never moved or resized here.
  *
- * Non-meeting tasks can be dragged vertically to reschedule their start
- * time within the same day (duration stays fixed) when onReschedule is
- * given — a short press-and-hold (not an instant grab) activates the drag,
- * so a quick tap/swipe still scrolls natively or selects the block.
+ * Fills whatever height its parent gives it (h-full); the ruled grid
+ * scrolls vertically inside.
  */
 export function DayTimeline({
-  date,
+  dates,
   tasks,
-  onReschedule,
+  selectedTaskId = null,
   onSelectTask,
+  onChangeTime,
+  onCreate,
+  draft = null,
+  onShiftDays,
   overlay,
   showDayHeader = false,
 }: DayTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const activateTimerRef = useRef<number | null>(null);
+  const clipRef = useRef<HTMLDivElement>(null);
+  const gestureRef = useRef<Gesture | null>(null);
   // A drag ends with a pointerup that the browser follows with a click —
-  // swallow that one click so finishing a drag doesn't also open the block.
+  // swallow that one click so finishing a drag doesn't also select.
   const suppressClickRef = useRef(false);
-  const [drag, setDrag] = useState<DragState | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const previewRef = useRef<Preview | null>(null);
+  const showPreview = (p: Preview | null) => {
+    previewRef.current = p;
+    setPreview(p);
+  };
+
+  // Horizontal day scrolling: live offset in px (follows the finger /
+  // trackpad), then a short animated snap to whole days.
+  const swipeRef = useRef<Swipe | null>(null);
+  const [offsetPx, setOffsetPx] = useState(0);
+  const offsetRef = useRef(0);
+  const [snapping, setSnapping] = useState(false);
+  const wheelIdleRef = useRef<number | null>(null);
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -96,301 +186,727 @@ export function DayTimeline({
     return () => window.clearInterval(id);
   }, []);
 
-  const dateKey = formatJst(date, 'yyyy-MM-dd');
-  const isToday = dateKey === formatJst(now, 'yyyy-MM-dd');
+  const n = dates.length;
+  const peek = onShiftDays ? 1 : 0;
+  // One hidden day on each side, so a swipe reveals real content.
+  const renderDates = useMemo(
+    () => (peek ? [addDays(dates[0]!, -1), ...dates, addDays(dates[n - 1]!, 1)] : dates),
+    [dates, n, peek],
+  );
+  const todayKey = dayKeyOf(now);
+  const visibleKeys = dates.map(dayKeyOf);
+  const todayVisible = visibleKeys.includes(todayKey);
 
-  const allDayTasks = useMemo(() => tasks.filter(isAllDayMeeting), [tasks]);
-  const timedTasks = useMemo(() => tasks.filter((t) => !isAllDayMeeting(t)), [tasks]);
-  const positioned = useMemo(
-    () => layoutDayTimeline(timedTasks, HOUR_HEIGHT_PX, MIN_BLOCK_HEIGHT_PX),
-    [timedTasks],
+  const tasksByDay = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    for (const t of tasks) {
+      const key = dayKeyOf(t.scheduledStartTime);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(t);
+    }
+    return map;
+  }, [tasks]);
+
+  const columns = useMemo(
+    () =>
+      renderDates.map((date) => {
+        const dayTasks = tasksByDay.get(dayKeyOf(date)) ?? [];
+        const timed = dayTasks.filter((t) => !isAllDayMeeting(t));
+        return {
+          date,
+          key: dayKeyOf(date),
+          allDay: dayTasks.filter(isAllDayMeeting),
+          timed,
+          positioned: layoutDayTimeline(timed, HOUR_HEIGHT_PX, MIN_BLOCK_HEIGHT_PX),
+        };
+      }),
+    [renderDates, tasksByDay],
   );
 
-  const earliestStartHour = useMemo(() => {
-    if (timedTasks.length === 0) return null;
-    const minutes = Math.min(
-      ...timedTasks.map(
-        (t) =>
-          Number(formatJst(t.scheduledStartTime, 'H')) * 60 +
-          Number(formatJst(t.scheduledStartTime, 'm')),
-      ),
-    );
-    return minutes / 60;
-  }, [timedTasks]);
-
-  const nowMinutes = Number(formatJst(now, 'H')) * 60 + Number(formatJst(now, 'm'));
+  const nowMinutes = minutesOfDay(now);
   const nowTop = (nowMinutes / 60) * HOUR_HEIGHT_PX;
 
-  // Auto-scroll to a sensible start each time the selected day changes:
-  // today scrolls to 4 hours before now (so the current moment sits well
-  // below the top edge instead of right at it), other days scroll to an
-  // hour before their earliest task, and an empty day falls back to 7:00.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const targetHour = isToday
-      ? nowMinutes / 60 - 4
-      : (earliestStartHour ?? DEFAULT_SCROLL_HOUR) - 1;
-    el.scrollTop = Math.max(0, targetHour * HOUR_HEIGHT_PX);
-    // Only re-run when the day itself changes — re-scrolling on every
-    // now/task-list tick would fight the user's own scroll position.
+  // Initial vertical position: today → 4 hours before now; otherwise an hour
+  // before the earliest visible task; an empty range → 7:00. With day
+  // scrolling on, it only happens once — moving between days keeps the
+  // user's scroll position, as in the calendar app.
+  const firstKey = visibleKeys[0];
+  useEffect(
+    () => {
+      const el = scrollRef.current;
+      if (!el) return;
+      let targetHour: number;
+      if (todayVisible) {
+        targetHour = nowMinutes / 60 - 4;
+      } else {
+        const starts = columns
+          .filter((c) => visibleKeys.includes(c.key))
+          .flatMap((c) => c.timed.map((t) => minutesOfDay(t.scheduledStartTime)));
+        targetHour = (starts.length ? Math.min(...starts) / 60 : DEFAULT_SCROLL_HOUR) - 1;
+      }
+      el.scrollTop = Math.max(0, targetHour * HOUR_HEIGHT_PX);
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateKey]);
+    onShiftDays ? [] : [firstKey],
+  );
 
-  const clearActivateTimer = () => {
-    if (activateTimerRef.current != null) {
-      window.clearTimeout(activateTimerRef.current);
-      activateTimerRef.current = null;
+  const columnWidth = () => (clipRef.current ? clipRef.current.clientWidth / n : 1);
+
+  // ---- horizontal day scrolling -------------------------------------------
+
+  const setOffset = (px: number) => {
+    offsetRef.current = px;
+    setOffsetPx(px);
+  };
+
+  /** Animate to the nearest whole day, then move the dates and reset the offset. */
+  const settle = (px: number) => {
+    if (!onShiftDays) return;
+    const w = columnWidth();
+    let steps = clamp(Math.round(px / w), -1, 1);
+    if (steps === 0 && Math.abs(px) > w * 0.2) steps = Math.sign(px);
+    setSnapping(true);
+    setOffset(steps * w);
+    window.setTimeout(() => {
+      setSnapping(false);
+      setOffset(0);
+      if (steps !== 0) onShiftDays(-steps);
+    }, 180);
+  };
+
+  const handleWheel = (e: React.WheelEvent) => {
+    if (!onShiftDays || gestureRef.current) return;
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    const w = columnWidth();
+    let next = offsetRef.current - e.deltaX;
+    // Continuous: every full column scrolled past moves one day.
+    while (next <= -w) {
+      onShiftDays(1);
+      next += w;
+    }
+    while (next >= w) {
+      onShiftDays(-1);
+      next -= w;
+    }
+    setOffset(next);
+    if (wheelIdleRef.current != null) window.clearTimeout(wheelIdleRef.current);
+    wheelIdleRef.current = window.setTimeout(() => settle(offsetRef.current), 140);
+  };
+
+  const handleScrollerPointerDown = (e: React.PointerEvent) => {
+    if (!onShiftDays || e.pointerType === 'mouse') return;
+    swipeRef.current = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, axis: null };
+  };
+  const handleScrollerPointerMove = (e: React.PointerEvent) => {
+    const s = swipeRef.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    const g = gestureRef.current;
+    if (g && g.kind !== 'pending' && g.kind !== 'create-pending') {
+      swipeRef.current = null; // a block drag / new slot owns this pointer
+      return;
+    }
+    const dx = e.clientX - s.x0;
+    const dy = e.clientY - s.y0;
+    if (s.axis == null) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        s.axis = 'x';
+        cancelPending();
+      } else if (Math.abs(dy) > 10) {
+        s.axis = 'y';
+      }
+    }
+    if (s.axis === 'x') setOffset(dx);
+  };
+  const handleScrollerPointerEnd = (e: React.PointerEvent) => {
+    const s = swipeRef.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    swipeRef.current = null;
+    if (s.axis === 'x') settle(offsetRef.current);
+  };
+
+  // ---- move / resize / create --------------------------------------------
+
+  const cancelPending = () => {
+    const g = gestureRef.current;
+    if (g && (g.kind === 'pending' || g.kind === 'create-pending')) {
+      if (g.holdTimer != null) window.clearTimeout(g.holdTimer);
+      gestureRef.current = null;
     }
   };
 
+  const activate = (kind: ActiveKind) => {
+    const g = gestureRef.current;
+    if (!g) return;
+    if (g.holdTimer != null) window.clearTimeout(g.holdTimer);
+    g.holdTimer = null;
+    g.kind = kind;
+    try {
+      g.el.setPointerCapture(g.pointerId);
+    } catch {
+      // pointer already gone
+    }
+    showPreview({
+      taskId: g.task?.taskId ?? null,
+      col: g.origCol,
+      start: g.origStart,
+      duration: g.origDuration,
+    });
+  };
+
+  const isEditable = (task: Task, renderCol: number) =>
+    !!onChangeTime &&
+    task.source !== TaskSource.Meeting &&
+    renderCol - peek >= 0 &&
+    renderCol - peek < n;
+
+  const beginGesture = (
+    e: React.PointerEvent<HTMLElement>,
+    g: Omit<Gesture, 'el' | 'pointerId' | 'pointerType' | 'x0' | 'y0' | 'holdTimer'>,
+  ) => {
+    gestureRef.current = {
+      ...g,
+      el: e.currentTarget,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      x0: e.clientX,
+      y0: e.clientY,
+      holdTimer: null,
+    };
+  };
+
+  const handleBlockPointerDown = (
+    e: React.PointerEvent<HTMLElement>,
+    task: Task,
+    renderCol: number,
+  ) => {
+    if (e.button !== 0 || !isEditable(task, renderCol)) return;
+    // Mouse: no text selection / native drag while dragging a block.
+    if (e.pointerType === 'mouse') e.preventDefault();
+    const edge = (e.target as HTMLElement).dataset.edge as 'top' | 'bottom' | undefined;
+    beginGesture(e, {
+      kind: 'pending',
+      task,
+      origCol: renderCol - peek,
+      origStart: minutesOfDay(task.scheduledStartTime),
+      origDuration: task.estimateMinutes,
+    });
+    if (edge) {
+      activate(edge === 'top' ? 'resize-top' : 'resize-bottom');
+      return;
+    }
+    if (e.pointerType !== 'mouse') {
+      gestureRef.current!.holdTimer = window.setTimeout(() => activate('move'), TOUCH_HOLD_MS);
+    }
+  };
+
+  const handleColumnPointerDown = (e: React.PointerEvent<HTMLElement>, renderCol: number) => {
+    if (e.button !== 0 || !onCreate) return;
+    if ((e.target as HTMLElement).closest('[data-block]')) return; // a block handles its own
+    const col = renderCol - peek;
+    if (col < 0 || col >= n) return;
+    if (e.pointerType === 'mouse') e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const start = clamp(
+      floorSnap(((e.clientY - rect.top) / HOUR_HEIGHT_PX) * 60),
+      0,
+      DAY_MINUTES - SNAP_MINUTES,
+    );
+    beginGesture(e, {
+      kind: 'create-pending',
+      task: null,
+      origCol: col,
+      origStart: start,
+      origDuration: SNAP_MINUTES,
+    });
+    if (e.pointerType !== 'mouse') {
+      gestureRef.current!.holdTimer = window.setTimeout(() => activate('create'), TOUCH_HOLD_MS);
+    }
+  };
+
+  // Block events bubble to their column too — only the element that started
+  // the gesture handles it.
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const g = gestureRef.current;
+    if (!g || g.pointerId !== e.pointerId || g.el !== e.currentTarget) return;
+    const dx = e.clientX - g.x0;
+    const dy = e.clientY - g.y0;
+    if (g.kind === 'pending' || g.kind === 'create-pending') {
+      if (g.pointerType !== 'mouse') {
+        if (Math.hypot(dx, dy) > 8) cancelPending(); // it's a scroll or swipe
+        return;
+      }
+      if (Math.hypot(dx, dy) < MOUSE_DRAG_THRESHOLD_PX) return;
+      activate(g.kind === 'pending' ? 'move' : 'create');
+    }
+    e.preventDefault();
+
+    // Keep the grid scrolling while dragging near its top/bottom edge.
+    const scroller = scrollRef.current;
+    if (scroller) {
+      const r = scroller.getBoundingClientRect();
+      if (e.clientY < r.top + AUTOSCROLL_EDGE_PX) scroller.scrollTop -= 8;
+      else if (e.clientY > r.bottom - AUTOSCROLL_EDGE_PX) scroller.scrollTop += 8;
+    }
+
+    const deltaMin = snap((dy / HOUR_HEIGHT_PX) * 60);
+    const end = g.origStart + g.origDuration;
+    let { origCol: col, origStart: start, origDuration: duration } = g;
+    if (g.kind === 'move') {
+      col = clamp(g.origCol + Math.round(dx / columnWidth()), 0, n - 1);
+      start = clamp(g.origStart + deltaMin, 0, DAY_MINUTES - duration);
+    } else if (g.kind === 'resize-top') {
+      start = clamp(g.origStart + deltaMin, Math.max(0, end - MAX_DURATION), end - MIN_DURATION);
+      duration = end - start;
+    } else if (g.kind === 'resize-bottom') {
+      duration = clamp(
+        g.origDuration + deltaMin,
+        MIN_DURATION,
+        Math.min(MAX_DURATION, DAY_MINUTES - start),
+      );
+    } else {
+      // create: from the pressed 15-minute cell to the one under the pointer, either direction
+      const anchor = g.origStart;
+      const colTop = g.el.getBoundingClientRect().top;
+      const current = clamp(
+        floorSnap(((e.clientY - colTop) / HOUR_HEIGHT_PX) * 60),
+        0,
+        DAY_MINUTES - SNAP_MINUTES,
+      );
+      start = Math.min(anchor, current);
+      duration = clamp(
+        Math.max(anchor, current) + SNAP_MINUTES - start,
+        MIN_DURATION,
+        MAX_DURATION,
+      );
+    }
+    showPreview({ taskId: g.task?.taskId ?? null, col, start, duration });
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const g = gestureRef.current;
+    if (!g || g.pointerId !== e.pointerId || g.el !== e.currentTarget) return;
+    if (g.holdTimer != null) window.clearTimeout(g.holdTimer);
+    gestureRef.current = null;
+    if (g.kind === 'pending') return; // a plain click on a block — handled by onClick
+    if (g.kind === 'create-pending') {
+      // A plain click on empty grid: clear a selection first, otherwise create.
+      if (selectedTaskId) {
+        onSelectTask?.(null, null);
+      } else {
+        const start = Math.min(g.origStart, DAY_MINUTES - CLICK_CREATE_MINUTES);
+        onCreate?.({
+          startTime: dateAtMinutes(dates[g.origCol]!, start),
+          estimateMinutes: CLICK_CREATE_MINUTES,
+        });
+      }
+      return;
+    }
+    suppressClickRef.current = true;
+    const p = previewRef.current;
+    showPreview(null);
+    if (!p) return;
+    if (g.kind === 'create') {
+      onCreate?.({ startTime: dateAtMinutes(dates[p.col]!, p.start), estimateMinutes: p.duration });
+      return;
+    }
+    const changed = p.col !== g.origCol || p.start !== g.origStart || p.duration !== g.origDuration;
+    if (changed && g.task) {
+      onChangeTime?.(g.task, dateAtMinutes(dates[p.col]!, p.start), p.duration);
+    }
+  };
+
+  const handlePointerCancel = () => {
+    const g = gestureRef.current;
+    if (g?.holdTimer != null) window.clearTimeout(g.holdTimer);
+    gestureRef.current = null;
+    showPreview(null);
+  };
+
+  const handleBlockClick = (e: React.MouseEvent<HTMLElement>, task: Task) => {
+    e.stopPropagation();
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    onSelectTask?.(task, e.currentTarget.getBoundingClientRect());
+  };
+
+  // ---- rendering ---------------------------------------------------------
+
+  const renderLen = renderDates.length;
+  const trackStyle: React.CSSProperties = {
+    width: `${(renderLen / n) * 100}%`,
+    transform: `translateX(calc(${(-peek * 100) / renderLen}% + ${offsetPx}px))`,
+    transition: snapping ? 'transform 180ms ease-out' : 'none',
+  };
+
+  const gutter = (label: ReactNode, extra?: string) => (
+    <span
+      className={cn('flex-shrink-0 pr-1.5 text-right text-muted-foreground', extra)}
+      style={{ width: `${GUTTER_PX}px` }}
+    >
+      {label}
+    </span>
+  );
+
+  const previewTask = preview?.taskId ? tasks.find((t) => t.taskId === preview.taskId) : null;
+  const draftKey = draft ? dayKeyOf(draft.startTime) : null;
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 select-none flex-col">
       {showDayHeader ? (
         <div className="flex h-[22px] flex-shrink-0 items-center border-b border-[#222222]">
-          <span
-            className="flex-shrink-0 pr-1.5 text-right text-[9px] text-muted-foreground"
-            style={{ width: `${GUTTER_PX}px` }}
-          >
-            JST
-          </span>
-          <div className="flex flex-1 items-center justify-center gap-1">
-            <span className="text-[12px] text-foreground">
-              {WEEKDAY_JA[jstIsoDayOfWeek(date) % 7]}
-            </span>
-            <span
-              className={cn(
-                'flex h-[17.5px] min-w-[19.5px] items-center justify-center rounded px-[3px] text-[12px] tabular-nums',
-                isToday ? 'bg-[#df6057] text-white' : 'text-foreground',
-              )}
-            >
-              {formatJst(date, 'd')}
-            </span>
+          {gutter('JST', 'text-[9px]')}
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="flex" style={trackStyle}>
+              {columns.map((c) => (
+                <div key={c.key} className="flex flex-1 items-center justify-center gap-1">
+                  <span className="text-[12px] text-foreground">
+                    {WEEKDAY_JA[jstIsoDayOfWeek(c.date) % 7]}
+                  </span>
+                  <span
+                    className={cn(
+                      'flex h-[17.5px] min-w-[19.5px] items-center justify-center rounded px-[3px] text-[12px] tabular-nums',
+                      c.key === todayKey ? 'bg-[#df6057] text-white' : 'text-foreground',
+                    )}
+                  >
+                    {formatJst(c.date, 'd')}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
+
       <div className="flex min-h-[22px] flex-shrink-0 border-b border-[#222222]">
-        <span
-          className="flex-shrink-0 pr-1.5 pt-1 text-right text-[9.5px] text-muted-foreground"
-          style={{ width: `${GUTTER_PX}px` }}
-        >
-          終日
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-[2.5px] py-[2.5px] pr-1.5">
-          {allDayTasks.map((t) => {
-            const tone = EVENT_TONES.meeting;
-            return (
-              <button
-                key={t.taskId}
-                type="button"
-                onClick={() => onSelectTask?.(t)}
-                className="relative flex h-[18px] items-center overflow-hidden rounded pl-2 pr-1.5 text-left"
-                style={{ background: tone.fill }}
+        {gutter('終日', 'pt-1 text-[9.5px]')}
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <div className="flex h-full" style={trackStyle}>
+            {columns.map((c) => (
+              <div
+                key={c.key}
+                className="flex min-w-0 flex-1 flex-col gap-[2.5px] border-l border-[#222222] px-[2px] py-[2.5px]"
               >
-                <span
-                  aria-hidden
-                  className="absolute inset-y-0 left-0 w-[3.5px]"
-                  style={{ background: tone.bar }}
-                />
-                <span className="truncate text-[10.5px] font-medium" style={{ color: tone.title }}>
-                  {t.taskName}
-                </span>
-              </button>
-            );
-          })}
+                {c.allDay.map((t) => {
+                  const tone = EVENT_TONES.meeting;
+                  const selected = t.taskId === selectedTaskId;
+                  return (
+                    <button
+                      key={t.taskId}
+                      type="button"
+                      onClick={(e) => handleBlockClick(e, t)}
+                      className="relative flex h-[18px] items-center overflow-hidden rounded pl-2 pr-1.5 text-left"
+                      style={{ background: selected ? tone.bar : tone.fill }}
+                    >
+                      <span
+                        aria-hidden
+                        className="absolute inset-y-0 left-0 w-[3.5px]"
+                        style={{ background: tone.bar }}
+                      />
+                      <span
+                        className="truncate text-[10.5px] font-medium"
+                        style={{ color: selected ? tone.selectedText : tone.title }}
+                      >
+                        {t.taskName}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="relative min-h-0 flex-1">
-        <div ref={scrollRef} className="absolute inset-0 overflow-y-auto">
-          <div className="relative" style={{ height: `${DAY_HEIGHT_PX}px` }}>
-            {/* 時間軸の目盛り */}
-            {Array.from({ length: 24 }, (_, h) => (
-              <div key={h} aria-hidden>
-                <div
-                  className="absolute right-0 border-t border-[#222222]"
-                  style={{ top: `${h * HOUR_HEIGHT_PX}px`, left: `${GUTTER_PX}px` }}
-                />
-                {h > 0 ? (
-                  <span
-                    className="absolute left-0 pr-1.5 text-right text-[9px] leading-3 tabular-nums text-muted-foreground"
-                    style={{ top: `${h * HOUR_HEIGHT_PX - 6}px`, width: `${GUTTER_PX - 4}px` }}
-                  >
-                    {String(h).padStart(2, '0')}:00
-                  </span>
-                ) : null}
-              </div>
-            ))}
-            <div
-              aria-hidden
-              className="absolute inset-y-0 border-l border-[#222222]"
-              style={{ left: `${GUTTER_PX}px` }}
-            />
-
-            {/* タスク・会議ブロック */}
-            <div className="absolute inset-y-0 right-1.5" style={{ left: `${GUTTER_PX + 0.5}px` }}>
-              {positioned.map(({ task, top, height, column, totalColumns }) => {
-                const isMeeting = task.source === TaskSource.Meeting;
-                const isDraggable = !isMeeting && !!onReschedule;
-                const isDraggingThis = drag?.taskId === task.taskId;
-                const displayTop = isDraggingThis ? drag!.liveTop : top;
-                const tone = EVENT_TONES[eventToneKey(task)];
-                const blockHeight = height - BLOCK_GAP_PX;
-                const twoLine = blockHeight >= TWO_LINE_MIN_HEIGHT_PX;
-                const textOpacity =
-                  isPastEvent(task, now) && !isDraggingThis ? PAST_TEXT_OPACITY : 1;
-                const start = formatJst(task.scheduledStartTime, 'HH:mm');
-                const range = `${start}–${formatJst(task.scheduledEndTime, 'HH:mm')}`;
-
-                const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-                  if (!isDraggable) return;
-                  const startClientY = e.clientY;
-                  const pointerId = e.pointerId;
-                  const el = e.currentTarget;
-                  clearActivateTimer();
-                  activateTimerRef.current = window.setTimeout(() => {
-                    el.setPointerCapture(pointerId);
-                    setDrag({
-                      taskId: task.taskId,
-                      startClientY,
-                      startTop: top,
-                      liveTop: top,
-                      height,
-                    });
-                  }, 200);
-                };
-                const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-                  if (!isDraggingThis) return; // not activated yet — let native scroll/tap through
-                  e.preventDefault();
-                  const dy = e.clientY - drag!.startClientY;
-                  const rawTop = drag!.startTop + dy;
-                  const clamped = Math.max(0, Math.min(DAY_HEIGHT_PX - drag!.height, rawTop));
-                  setDrag((d) => (d && d.taskId === task.taskId ? { ...d, liveTop: clamped } : d));
-                };
-                const handlePointerUp = () => {
-                  clearActivateTimer();
-                  if (isDraggingThis) {
-                    suppressClickRef.current = true;
-                    onReschedule?.(task, minutesFromTopPx(drag!.liveTop));
-                  }
-                  setDrag((d) => (d && d.taskId === task.taskId ? null : d));
-                };
-                const handlePointerCancel = () => {
-                  clearActivateTimer();
-                  setDrag((d) => (d && d.taskId === task.taskId ? null : d));
-                };
-                const handleClick = () => {
-                  if (suppressClickRef.current) {
-                    suppressClickRef.current = false;
-                    return;
-                  }
-                  onSelectTask?.(task);
-                };
-
-                return (
-                  <button
-                    key={task.taskId}
-                    type="button"
-                    onClick={handleClick}
-                    onPointerDown={handlePointerDown}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={handlePointerUp}
-                    onPointerCancel={handlePointerCancel}
-                    aria-label={`${task.taskName} ${range}`}
-                    className={cn(
-                      'absolute overflow-hidden rounded text-left',
-                      isDraggable && 'touch-manipulation',
-                      isDraggingThis && 'z-20 cursor-grabbing shadow-lg shadow-black/50',
-                    )}
-                    style={{
-                      top: `${displayTop + 0.5}px`,
-                      height: `${blockHeight}px`,
-                      left: `${(column / totalColumns) * 100}%`,
-                      width: `calc(${100 / totalColumns}% - ${totalColumns > 1 ? 2 : 0}px)`,
-                      background: tone.fill,
-                      transition: isDraggingThis ? 'none' : 'top 0.15s',
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      className="absolute inset-y-0 left-0 w-[3.5px]"
-                      style={{ background: tone.bar }}
-                    />
-                    {isDraggingThis ? (
-                      <span className="pointer-events-none absolute right-1 top-0.5 rounded bg-[#df6057] px-1 text-[9.5px] tabular-nums text-white">
-                        {formatMinutesOfDay(minutesFromTopPx(drag!.liveTop))}〜
-                        {formatMinutesOfDay(minutesFromTopPx(drag!.liveTop) + task.estimateMinutes)}
-                      </span>
-                    ) : null}
-                    {twoLine ? (
-                      <span
-                        className="block pl-2 pr-1.5 pt-[2.5px]"
-                        style={{ opacity: textOpacity }}
-                      >
-                        <span
-                          className="block truncate text-[10.5px] font-medium leading-[13px]"
-                          style={{ color: tone.title }}
-                        >
-                          {task.taskName}
-                        </span>
-                        <span
-                          className="block truncate text-[9.5px] leading-3 tabular-nums"
-                          style={{ color: tone.sub }}
-                        >
-                          {range}
-                          {task.category ? `・${task.category}` : ''}
-                        </span>
-                      </span>
-                    ) : (
-                      <span
-                        className="block truncate pl-2 pr-1.5 text-[10.5px] font-medium"
-                        style={{
-                          opacity: textOpacity,
-                          color: tone.title,
-                          lineHeight: `${blockHeight}px`,
-                        }}
-                      >
-                        {task.taskName}{' '}
-                        <span
-                          className="text-[9.5px] font-normal tabular-nums"
-                          style={{ color: tone.sub }}
-                        >
-                          {start}
-                        </span>
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 現在時刻（当日のみ） */}
-            {isToday ? (
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 z-10"
-                style={{ top: `${nowTop}px` }}
-              >
-                <div
-                  className="absolute right-0 border-t border-[#c8564e]"
-                  style={{ left: `${GUTTER_PX}px` }}
-                />
+        <div
+          ref={scrollRef}
+          className="absolute inset-0 overflow-y-auto overscroll-x-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          style={{ touchAction: 'pan-y' }}
+          onWheel={handleWheel}
+          onPointerDown={handleScrollerPointerDown}
+          onPointerMove={handleScrollerPointerMove}
+          onPointerUp={handleScrollerPointerEnd}
+          onPointerCancel={handleScrollerPointerEnd}
+        >
+          <div className="relative flex" style={{ height: `${DAY_HEIGHT_PX}px` }}>
+            {/* 時刻ラベル */}
+            <div className="relative flex-shrink-0" style={{ width: `${GUTTER_PX}px` }} aria-hidden>
+              {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => (
                 <span
-                  className="absolute h-[9px] w-0.5 -translate-y-1/2 rounded-sm bg-[#df6057]"
-                  style={{ left: `${GUTTER_PX - 1}px` }}
-                />
+                  key={h}
+                  className="absolute left-0 pr-1.5 text-right text-[9px] leading-3 tabular-nums text-muted-foreground"
+                  style={{ top: `${h * HOUR_HEIGHT_PX - 6}px`, width: `${GUTTER_PX - 4}px` }}
+                >
+                  {String(h).padStart(2, '0')}:00
+                </span>
+              ))}
+              {todayVisible ? (
                 <span
-                  className="absolute flex h-[14.5px] w-[32.5px] -translate-y-1/2 items-center justify-center rounded bg-[#df6057] text-[9.5px] tabular-nums text-white"
-                  style={{ left: `${GUTTER_PX - 34}px` }}
+                  className="absolute z-10 flex h-[14.5px] w-[32.5px] -translate-y-1/2 items-center justify-center rounded bg-[#df6057] text-[9.5px] tabular-nums text-white"
+                  style={{ top: `${nowTop}px`, left: `${GUTTER_PX - 34}px` }}
                 >
                   {formatJst(now, 'HH:mm')}
                 </span>
+              ) : null}
+            </div>
+
+            <div ref={clipRef} className="relative min-w-0 flex-1 overflow-hidden">
+              {/* 時間の罫線 */}
+              {Array.from({ length: 24 }, (_, h) => (
+                <div
+                  key={h}
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 border-t border-[#222222]"
+                  style={{ top: `${h * HOUR_HEIGHT_PX}px` }}
+                />
+              ))}
+
+              <div className="absolute inset-y-0 left-0 flex" style={trackStyle}>
+                {columns.map((c, renderCol) => {
+                  const col = renderCol - peek;
+                  return (
+                    <div
+                      key={c.key}
+                      className={cn(
+                        'relative min-w-0 flex-1 border-l border-[#222222]',
+                        onCreate && 'cursor-cell',
+                      )}
+                      onPointerDown={(e) => handleColumnPointerDown(e, renderCol)}
+                      onPointerMove={handlePointerMove}
+                      onPointerUp={handlePointerUp}
+                      onPointerCancel={handlePointerCancel}
+                    >
+                      <div className="absolute inset-y-0 left-[0.5px] right-1">
+                        {c.positioned.map(({ task, top, height, column, totalColumns }) => (
+                          <Block
+                            key={task.taskId}
+                            task={task}
+                            top={top}
+                            height={height}
+                            column={column}
+                            totalColumns={totalColumns}
+                            now={now}
+                            selected={task.taskId === selectedTaskId}
+                            editable={isEditable(task, renderCol)}
+                            dimmedForDrag={!!preview && preview.taskId === task.taskId}
+                            onPointerDown={(e) => handleBlockPointerDown(e, task, renderCol)}
+                            onPointerMove={handlePointerMove}
+                            onPointerUp={handlePointerUp}
+                            onPointerCancel={handlePointerCancel}
+                            onClick={(e) => handleBlockClick(e, task)}
+                          />
+                        ))}
+                        {preview && preview.col === col ? (
+                          <Ghost
+                            tone={previewTask ? EVENT_TONES[eventToneKey(previewTask)] : NEW_TONE}
+                            title={previewTask?.taskName ?? '新規タスク'}
+                            start={preview.start}
+                            duration={preview.duration}
+                          />
+                        ) : null}
+                        {!preview && draft && draftKey === c.key ? (
+                          <Ghost
+                            tone={NEW_TONE}
+                            title="新規タスク"
+                            start={minutesOfDay(draft.startTime)}
+                            duration={draft.estimateMinutes}
+                          />
+                        ) : null}
+                      </div>
+
+                      {c.key === todayKey ? (
+                        <div
+                          aria-hidden
+                          className="pointer-events-none absolute inset-x-0 z-10"
+                          style={{ top: `${nowTop}px` }}
+                        >
+                          <div className="absolute inset-x-0 border-t border-[#c8564e]" />
+                          <span className="absolute -left-px h-[9px] w-0.5 -translate-y-1/2 rounded-sm bg-[#df6057]" />
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
-            ) : null}
+            </div>
           </div>
         </div>
         {overlay}
       </div>
+    </div>
+  );
+}
+
+/** A slot being drawn / waiting for its form: same purple as a not-started task. */
+const NEW_TONE = EVENT_TONES.notStarted;
+
+interface BlockProps {
+  task: Task;
+  top: number;
+  height: number;
+  column: number;
+  totalColumns: number;
+  now: Date;
+  selected: boolean;
+  editable: boolean;
+  dimmedForDrag: boolean;
+  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerUp: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerCancel: () => void;
+  onClick: (e: React.MouseEvent<HTMLElement>) => void;
+}
+
+function Block({
+  task,
+  top,
+  height,
+  column,
+  totalColumns,
+  now,
+  selected,
+  editable,
+  dimmedForDrag,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onPointerCancel,
+  onClick,
+}: BlockProps) {
+  const tone = EVENT_TONES[eventToneKey(task)];
+  const blockHeight = height - BLOCK_GAP_PX;
+  const twoLine = blockHeight >= TWO_LINE_MIN_HEIGHT_PX;
+  const textOpacity = isPastEvent(task, now) && !selected ? PAST_TEXT_OPACITY : 1;
+  const start = formatJst(task.scheduledStartTime, 'HH:mm');
+  const range = `${start}–${formatJst(task.scheduledEndTime, 'HH:mm')}`;
+  const titleColor = selected ? tone.selectedText : tone.title;
+  const subColor = selected ? tone.selectedText : tone.sub;
+  const chip = task.category ? <CategoryChip name={task.category} className="mr-1" /> : null;
+
+  return (
+    <div
+      data-block
+      role="button"
+      tabIndex={0}
+      aria-label={`${task.taskName} ${range}`}
+      aria-pressed={selected}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick(e as unknown as React.MouseEvent<HTMLElement>);
+        }
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      className={cn(
+        'absolute select-none overflow-hidden rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-white/60',
+        editable ? 'cursor-pointer touch-manipulation' : 'cursor-default',
+        selected && 'z-[5] shadow-[0_2px_10px_rgba(0,0,0,0.5)]',
+      )}
+      style={{
+        top: `${top + 0.5}px`,
+        height: `${blockHeight}px`,
+        left: `${(column / totalColumns) * 100}%`,
+        width: `calc(${100 / totalColumns}% - ${totalColumns > 1 ? 2 : 0}px)`,
+        background: selected ? tone.bar : tone.fill,
+        opacity: dimmedForDrag ? 0.35 : 1,
+      }}
+    >
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-[3.5px]"
+        style={{ background: tone.bar }}
+      />
+      {twoLine ? (
+        <span className="block pl-2 pr-1.5 pt-[2.5px]" style={{ opacity: textOpacity }}>
+          <span
+            className="flex min-w-0 items-center text-[10.5px] font-medium leading-[13px]"
+            style={{ color: titleColor }}
+          >
+            {chip}
+            <span className="truncate">{task.taskName}</span>
+          </span>
+          <span
+            className="block truncate text-[9.5px] leading-3 tabular-nums"
+            style={{ color: subColor }}
+          >
+            {range}
+          </span>
+        </span>
+      ) : (
+        <span
+          className="flex min-w-0 items-center pl-2 pr-1.5 text-[10.5px] font-medium"
+          style={{ opacity: textOpacity, color: titleColor, height: `${blockHeight}px` }}
+        >
+          {chip}
+          <span className="truncate">
+            {task.taskName}{' '}
+            <span className="text-[9.5px] font-normal tabular-nums" style={{ color: subColor }}>
+              {start}
+            </span>
+          </span>
+        </span>
+      )}
+      {selected && editable ? (
+        <>
+          {/* 上下端：マウスは端にカーソルを合わせて長さ変更、タッチは丸いつまみ */}
+          <span data-edge="top" className="absolute inset-x-0 top-0 h-[5px] cursor-ns-resize" />
+          <span
+            data-edge="bottom"
+            className="absolute inset-x-0 bottom-0 h-[5px] cursor-ns-resize"
+          />
+          <span
+            data-edge="top"
+            className="absolute right-3 top-0 hidden h-3 w-3 -translate-y-1/2 rounded-full border-2 border-white [@media(pointer:coarse)]:block"
+            style={{ background: tone.bar }}
+          />
+          <span
+            data-edge="bottom"
+            className="absolute bottom-0 left-3 hidden h-3 w-3 translate-y-1/2 rounded-full border-2 border-white [@media(pointer:coarse)]:block"
+            style={{ background: tone.bar }}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function Ghost({
+  tone,
+  title,
+  start,
+  duration,
+}: {
+  tone: (typeof EVENT_TONES)[keyof typeof EVENT_TONES];
+  title: string;
+  start: number;
+  duration: number;
+}) {
+  const top = (start / 60) * HOUR_HEIGHT_PX;
+  const height = Math.max(MIN_BLOCK_HEIGHT_PX, (duration / 60) * HOUR_HEIGHT_PX);
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 z-20 overflow-hidden rounded shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+      style={{ top: `${top + 0.5}px`, height: `${height - BLOCK_GAP_PX}px`, background: tone.bar }}
+    >
+      <span
+        className="block truncate pl-2 pr-1.5 pt-[2px] text-[10.5px] font-medium leading-[13px]"
+        style={{ color: tone.selectedText }}
+      >
+        {title}
+      </span>
+      <span
+        className="block pl-2 text-[9.5px] leading-3 tabular-nums"
+        style={{ color: tone.selectedText }}
+      >
+        {formatMinutes(start)}–{formatMinutes(start + duration)}・{duration}分
+      </span>
     </div>
   );
 }

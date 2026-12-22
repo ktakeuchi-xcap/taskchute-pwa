@@ -16,13 +16,39 @@ export interface EventTone {
   bar: string;
   title: string;
   sub: string;
+  /** Text on a selected block, which is drawn solid in `bar`. */
+  selectedText: string;
 }
 
 export const EVENT_TONES = {
-  notStarted: { fill: '#463b60', bar: '#9a6cf0', title: '#fdf6fe', sub: '#a393cb' },
-  inProgress: { fill: '#594a1f', bar: '#e8b931', title: '#fdf3d6', sub: '#cdb878' },
-  done: { fill: '#334837', bar: '#6fae7b', title: '#defee5', sub: '#8da892' },
-  meeting: { fill: '#5a3624', bar: '#ee814b', title: '#fbebce', sub: '#c68a6d' },
+  notStarted: {
+    fill: '#463b60',
+    bar: '#9a6cf0',
+    title: '#fdf6fe',
+    sub: '#a393cb',
+    selectedText: '#ffffff',
+  },
+  inProgress: {
+    fill: '#594a1f',
+    bar: '#e8b931',
+    title: '#fdf3d6',
+    sub: '#cdb878',
+    selectedText: '#2a2108',
+  },
+  done: {
+    fill: '#334837',
+    bar: '#6fae7b',
+    title: '#defee5',
+    sub: '#8da892',
+    selectedText: '#0f2414',
+  },
+  meeting: {
+    fill: '#5a3624',
+    bar: '#ee814b',
+    title: '#fbebce',
+    sub: '#c68a6d',
+    selectedText: '#2b1408',
+  },
 } as const satisfies Record<string, EventTone>;
 
 export type EventToneKey = keyof typeof EVENT_TONES;

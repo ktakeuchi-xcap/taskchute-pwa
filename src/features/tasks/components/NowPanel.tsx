@@ -4,6 +4,12 @@ import { TaskSource, type Task } from '@/features/tasks/types';
 import { useEndTask, useStartTask } from '@/features/tasks/hooks/useTaskMutations';
 import { EVENT_TONES } from '@/features/tasks/eventTone';
 import { useElapsedSeconds, formatElapsed } from '@/features/tasks/elapsed';
+import { CategoryChip } from './CategoryChip';
+import { ProgressStrip } from './ProgressStrip';
+
+function TitleChip({ task }: { task: Task }) {
+  return task.category ? <CategoryChip name={task.category} size="md" className="mr-1.5" /> : null;
+}
 
 interface NowPanelProps {
   /** In-progress manual tasks (several can run in parallel). */
@@ -39,7 +45,6 @@ function RunningTask({ task, nextManual }: { task: Task; nextManual: Task | null
   const startedAt = task.actualStartTime ?? task.scheduledStartTime;
   const elapsedSec = useElapsedSeconds(startedAt);
   const estimateSec = task.estimateMinutes * 60;
-  const over = estimateSec > 0 && elapsedSec > estimateSec;
   const tone = EVENT_TONES.inProgress;
   const busy = endMutation.isPending || startMutation.isPending;
   const next = nextManual && nextManual.taskId !== task.taskId ? nextManual : null;
@@ -56,14 +61,15 @@ function RunningTask({ task, nextManual }: { task: Task; nextManual: Task | null
   return (
     <section className={PANEL} aria-label="進行中のタスク">
       <div className="flex items-center justify-between gap-2">
-        <Label color={tone.bar}>{['進行中', task.category].filter(Boolean).join('・')}</Label>
+        <Label color={tone.bar}>進行中</Label>
         <span className="flex-shrink-0 text-[10px] tabular-nums text-[#7f7f7f]">
           {formatJst(startedAt, 'HH:mm')}開始・見積{task.estimateMinutes}分
         </span>
       </div>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <h2 className="mb-[3px] min-w-0 truncate text-[14px] font-semibold text-[#ececec]">
-          {task.taskName}
+        <h2 className="mb-[3px] flex min-w-0 items-center text-[14px] font-semibold text-[#ececec]">
+          <TitleChip task={task} />
+          <span className="truncate">{task.taskName}</span>
         </h2>
         <span
           className="text-[26px] font-medium leading-none tabular-nums text-[#ececec]"
@@ -72,13 +78,11 @@ function RunningTask({ task, nextManual }: { task: Task; nextManual: Task | null
           {formatElapsed(elapsedSec)}
         </span>
       </div>
-      <div className="mt-1.5 h-0.5 overflow-hidden rounded-[1px] bg-[#333333]">
-        <div
-          className="h-full transition-[width] duration-500"
-          style={{
-            width: `${Math.min(100, estimateSec > 0 ? (elapsedSec / estimateSec) * 100 : 0)}%`,
-            background: over ? '#df6057' : tone.bar,
-          }}
+      <div className="mt-1.5">
+        <ProgressStrip
+          ratio={estimateSec > 0 ? elapsedSec / estimateSec : 0}
+          color={tone.bar}
+          seed={`${task.taskId}@${startedAt.toISOString()}`}
         />
       </div>
       <div className="mt-2.5 flex gap-1.5">
@@ -124,16 +128,15 @@ function RunningMeeting({ task }: { task: Task }) {
   return (
     <section className={PANEL} aria-label="進行中の会議">
       <div className="flex items-center justify-between gap-2">
-        <Label color={EVENT_TONES.meeting.bar}>
-          {['会議中', task.category].filter(Boolean).join('・')}
-        </Label>
+        <Label color={EVENT_TONES.meeting.bar}>会議中</Label>
         <span className="flex-shrink-0 text-[10px] tabular-nums text-[#7f7f7f]">
           {formatJst(task.scheduledStartTime, 'HH:mm')}–{formatJst(task.scheduledEndTime, 'HH:mm')}
         </span>
       </div>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <h2 className="mb-[3px] min-w-0 truncate text-[14px] font-semibold text-[#ececec]">
-          {task.taskName}
+        <h2 className="mb-[3px] flex min-w-0 items-center text-[14px] font-semibold text-[#ececec]">
+          <TitleChip task={task} />
+          <span className="truncate">{task.taskName}</span>
         </h2>
         <span className="text-[20px] font-medium leading-none tabular-nums text-[#ececec]">
           {formatElapsed(elapsedSec)}
@@ -150,15 +153,16 @@ function UpNext({ task }: { task: Task }) {
   return (
     <section className={PANEL} aria-label="次の予定">
       <div className="flex items-center justify-between gap-2">
-        <Label color={tone.bar}>
-          {[isMeeting ? '次の会議' : '次のタスク', task.category].filter(Boolean).join('・')}
-        </Label>
+        <Label color={tone.bar}>{isMeeting ? '次の会議' : '次のタスク'}</Label>
         <span className="flex-shrink-0 text-[10px] tabular-nums text-[#7f7f7f]">
           {formatJst(task.scheduledStartTime, 'HH:mm')}〜・{isMeeting ? '' : '見積'}
           {task.estimateMinutes}分
         </span>
       </div>
-      <h2 className="mt-1 truncate text-[14px] font-semibold text-[#ececec]">{task.taskName}</h2>
+      <h2 className="mt-1 flex min-w-0 items-center text-[14px] font-semibold text-[#ececec]">
+        <TitleChip task={task} />
+        <span className="truncate">{task.taskName}</span>
+      </h2>
       {isMeeting ? (
         <p className="mt-1 text-[10px] text-[#7f7f7f]">
           会議はカレンダーの予定どおりに自動で開始します

@@ -22,9 +22,12 @@ const KINDS: { id: AddKind; label: string; note: string }[] = [
 export function AddSheet() {
   const open = useUIStore((s) => s.addSheetOpen);
   const setOpen = useUIStore((s) => s.setAddSheetOpen);
+  const prefill = useUIStore((s) => s.addPrefill);
   const [kind, setKind] = useState<AddKind>('task');
   const close = () => setOpen(false);
-  const current = KINDS.find((k) => k.id === kind)!;
+  // A slot picked on the time grid is always a task.
+  const shownKind: AddKind = prefill ? 'task' : kind;
+  const current = KINDS.find((k) => k.id === shownKind)!;
 
   return (
     <BottomSheet open={open} onClose={close} title="追加">
@@ -39,12 +42,12 @@ export function AddSheet() {
               key={k.id}
               type="button"
               role="tab"
-              aria-selected={kind === k.id}
+              aria-selected={shownKind === k.id}
               onClick={() => setKind(k.id)}
               className={cn(
                 'relative flex-1 rounded-[4px] text-[12px] font-medium transition-colors',
                 "before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
-                kind === k.id
+                shownKind === k.id
                   ? 'bg-[#3a3a3a] text-[#e6e6e6]'
                   : 'text-[#7f7f7f] hover:text-[#d4d4d4]',
               )}
@@ -54,9 +57,16 @@ export function AddSheet() {
           ))}
         </div>
         <p className="text-[11px] text-muted-foreground">{current.note}</p>
-        {kind === 'task' ? <AddTaskForm onAdded={close} /> : null}
-        {kind === 'waiting' ? <AddWaitingForm /> : null}
-        {kind === 'routine' ? <GenerateRoutinesSection /> : null}
+        {shownKind === 'task' ? (
+          <AddTaskForm
+            key={prefill ? `${prefill.startTime.getTime()}-${prefill.estimateMinutes}` : 'blank'}
+            onAdded={close}
+            initialStartTime={prefill?.startTime}
+            initialMinutes={prefill?.estimateMinutes}
+          />
+        ) : null}
+        {shownKind === 'waiting' ? <AddWaitingForm /> : null}
+        {shownKind === 'routine' ? <GenerateRoutinesSection /> : null}
       </div>
     </BottomSheet>
   );

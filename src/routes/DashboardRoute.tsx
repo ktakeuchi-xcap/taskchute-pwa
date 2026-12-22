@@ -7,6 +7,7 @@ import { useTasks } from '@/features/tasks/hooks/useTasks';
 import { useWaitingTasks } from '@/features/waiting/hooks/useWaitingTasks';
 import { useCategoryColorMap } from '@/features/tasks/hooks/useCategoryColorMap';
 import { categoryDotClassName } from '@/features/tasks/categoryColors';
+import { CategoryChip } from '@/features/tasks/components/CategoryChip';
 import { useUIStore } from '@/store/uiStore';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { TaskSource, TaskStatus } from '@/features/tasks/types';
@@ -48,6 +49,15 @@ function formatHoursMinutes(minutes: number): string {
   return `${h}時間${m}分`;
 }
 
+/** One hue for magnitude; each 案件 is identified by its tag, not the bar color. */
+const MONTH_BAR_COLOR = '#5b9cf0';
+
+/** 12.5h — compact form for the per-案件 rows (exact h/m is in the row's detail). */
+function formatHoursShort(minutes: number): string {
+  const h = Math.round((minutes / 60) * 10) / 10;
+  return `${h}h`;
+}
+
 // 週40時間×4週＝160時間を1人月とする換算（aggregation.tsのMINUTES_PER_PERSON_MONTHに合わせる）。
 function formatPersonMonths(minutes: number): string {
   return `${toPersonMonths(minutes).toFixed(2)}人月`;
@@ -64,6 +74,7 @@ export function DashboardRoute() {
     return { year: t.getFullYear(), month0: t.getMonth() };
   }, []);
   const [monthOffset, setMonthOffset] = useState(0);
+  const [openCategory, setOpenCategory] = useState<string | null>(null);
   const { year, month0 } = shiftMonth(baseYear, baseMonth0, monthOffset);
   const yearMonth = `${year}-${String(month0 + 1).padStart(2, '0')}`;
   const monthLabel = `${year}年${month0 + 1}月`;
@@ -168,7 +179,7 @@ export function DashboardRoute() {
   }
 
   return (
-    <div className="space-y-3 p-4">
+    <div className="space-y-3 p-4 md:mx-auto md:max-w-[720px]">
       {/* 今日の進捗 */}
       <button
         type="button"
@@ -347,7 +358,7 @@ export function DashboardRoute() {
       {/* 案件別月間工数 */}
       <div className="rounded-lg border border-border bg-card p-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground">
             案件別月間工数
           </h3>
           <div className="flex items-center gap-1">
@@ -377,66 +388,94 @@ export function DashboardRoute() {
             {monthLabel}の実績・見通しはまだありません
           </p>
         ) : (
-          <div className="mt-2 space-y-2">
-            <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+          <>
+            {/* 合計（主役の数字） */}
+            <div className="mt-2 flex items-end justify-between gap-3">
+              <div>
+                <div className="text-[10px] text-muted-foreground">実績</div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-[24px] font-semibold leading-none tabular-nums text-[#ececec]">
+                    {formatHoursShort(monthTotalMinutes)}
+                  </span>
+                  <span className="text-[11px] tabular-nums text-muted-foreground">
+                    {formatPersonMonths(monthTotalMinutes)}
+                  </span>
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] text-muted-foreground">見通し（予定工数）</div>
+                <div className="text-[13px] tabular-nums text-[#d4d4d4]">
+                  {formatHoursShort(monthTotalEstimatedMinutes)}
+                  <span className="ml-1 text-[11px] text-muted-foreground">
+                    {formatPersonMonths(monthTotalEstimatedMinutes)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center gap-3 text-[10px] text-muted-foreground">
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-primary" />
+                <span className="h-2 w-3 rounded-sm" style={{ background: MONTH_BAR_COLOR }} />
                 実績
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm border border-dashed border-muted-foreground/60" />
-                見通し（予定工数）
+                <span className="h-2 w-3 rounded-sm bg-[#333333]" />
+                見通し
               </span>
+              <span className="ml-auto">行をタップで内訳</span>
             </div>
-            {monthlyCategoryRows.map((c) => (
-              <div key={c.category} className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    'h-2 w-2 flex-shrink-0 rounded-full',
-                    categoryDotClassName(categoryColorMap.get(c.category)),
-                  )}
-                />
-                <span className="w-16 flex-shrink-0 truncate text-xs">{c.category}</span>
-                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                  {c.estimatedMinutes > 0 ? (
-                    <div
-                      className="absolute inset-y-0 left-0 rounded-full border border-dashed border-muted-foreground/60"
-                      style={{
-                        width: `${Math.round((c.estimatedMinutes / maxCategoryMinutes) * 100)}%`,
-                      }}
-                    />
-                  ) : null}
-                  <div
-                    className="relative h-full rounded-full bg-primary transition-[width]"
-                    style={{
-                      width: `${Math.round((c.actualMinutes / maxCategoryMinutes) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <span className="w-24 flex-shrink-0 text-right text-xs text-muted-foreground">
-                  <span className="block">{formatHoursMinutes(c.actualMinutes)}</span>
-                  <span className="block text-[10px]">{formatPersonMonths(c.actualMinutes)}</span>
-                  <span className="block text-[10px]">
-                    見通し {formatHoursMinutes(c.estimatedMinutes)}（
-                    {formatPersonMonths(c.estimatedMinutes)}）
-                  </span>
-                </span>
-              </div>
-            ))}
-            <div className="mt-1 flex items-center justify-between border-t border-border pt-2 text-xs font-medium">
-              <span>合計</span>
-              <span className="text-right">
-                <span className="block">{formatHoursMinutes(monthTotalMinutes)}</span>
-                <span className="block text-[10px] font-normal text-muted-foreground">
-                  {formatPersonMonths(monthTotalMinutes)}
-                </span>
-                <span className="block text-[10px] font-normal text-muted-foreground">
-                  見通し {formatHoursMinutes(monthTotalEstimatedMinutes)}（
-                  {formatPersonMonths(monthTotalEstimatedMinutes)}）
-                </span>
-              </span>
-            </div>
-          </div>
+
+            <ul className="mt-1.5 divide-y divide-[#262626]">
+              {monthlyCategoryRows.map((c) => {
+                const open = openCategory === c.category;
+                const detail = `実績 ${formatHoursMinutes(c.actualMinutes)}（${formatPersonMonths(c.actualMinutes)}）・見通し ${formatHoursMinutes(c.estimatedMinutes)}（${formatPersonMonths(c.estimatedMinutes)}）`;
+                return (
+                  <li key={c.category}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenCategory(open ? null : c.category)}
+                      aria-expanded={open}
+                      title={`${c.category}：${detail}`}
+                      className="grid min-h-[36px] w-full grid-cols-[minmax(0,112px)_1fr_auto] items-center gap-2.5 py-1 text-left hover:bg-accent/40"
+                    >
+                      <span className="flex min-w-0">
+                        <CategoryChip name={c.category} size="md" className="max-w-full" />
+                      </span>
+                      <span className="relative h-2 overflow-hidden rounded-sm">
+                        {c.estimatedMinutes > 0 ? (
+                          <span
+                            className="absolute inset-y-0 left-0 rounded-sm bg-[#333333]"
+                            style={{
+                              width: `${(c.estimatedMinutes / maxCategoryMinutes) * 100}%`,
+                            }}
+                          />
+                        ) : null}
+                        <span
+                          className="absolute inset-y-0 left-0 rounded-sm transition-[width]"
+                          style={{
+                            width: `${(c.actualMinutes / maxCategoryMinutes) * 100}%`,
+                            background: MONTH_BAR_COLOR,
+                          }}
+                        />
+                      </span>
+                      <span className="w-[84px] text-right text-[12px] tabular-nums">
+                        <span className="text-[#ececec]">{formatHoursShort(c.actualMinutes)}</span>
+                        <span className="text-muted-foreground">
+                          {' '}
+                          / {formatHoursShort(c.estimatedMinutes)}
+                        </span>
+                      </span>
+                    </button>
+                    {open ? (
+                      <p className="pb-2 text-[11px] tabular-nums text-muted-foreground">
+                        {detail}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </div>
 
