@@ -3,6 +3,7 @@ import { addDays } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { formatJst, jstDate, jstIsoDayOfWeek, WEEKDAY_JA } from '@/lib/time/jst';
 import { TaskSource, type Task } from '@/features/tasks/types';
+import { drawnAtActual, isDrawnAtActual } from '@/features/tasks/timelineTimes';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { layoutDayTimeline } from '@/features/tasks/dayTimelineLayout';
 import {
@@ -165,15 +166,17 @@ interface Swipe {
  *   or removes one. Several selected move together when one is dragged,
  *   and Delete / Backspace removes the own tasks among them (with undo).
  * Meetings follow their calendar and are never moved or resized here.
+ * Done tasks with a recorded start / end are drawn at those actual times
+ * (and so are not dragged — that would change the plan, not what ran).
  *
  * Fills whatever height its parent gives it (h-full); the ruled grid
  * scrolls vertically inside.
  */
 export function DayTimeline({
   dates,
-  tasks,
+  tasks: givenTasks,
   selectedTaskId = null,
-  onSelectTask,
+  onSelectTask: onSelectGiven,
   onChangeTime,
   onCreate,
   draft = null,
@@ -182,6 +185,16 @@ export function DayTimeline({
   showDayHeader = false,
   onDeleteTasks,
 }: DayTimelineProps) {
+  // Done tasks are drawn where they actually ran; selecting one still hands
+  // the parent the task as stored (scheduled times untouched).
+  const tasks = useMemo(() => givenTasks.map(drawnAtActual), [givenTasks]);
+  const onSelectTask: DayTimelineProps['onSelectTask'] =
+    onSelectGiven &&
+    ((task, rect) =>
+      onSelectGiven(
+        task ? (givenTasks.find((t) => t.taskId === task.taskId) ?? task) : null,
+        rect,
+      ));
   const scrollRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -438,6 +451,7 @@ export function DayTimeline({
   // Meeting-calendar meetings follow their calendar (synced), so they stay put.
   const isEditable = (task: Task, renderCol: number) =>
     !!onChangeTime &&
+    !isDrawnAtActual(task) &&
     (task.external
       ? task.external.writable && !isAllDayMeeting(task)
       : task.source !== TaskSource.Meeting) &&
@@ -694,6 +708,7 @@ export function DayTimeline({
       (t) =>
         ids.has(t.taskId) &&
         !isAllDayMeeting(t) &&
+        !isDrawnAtActual(t) &&
         (t.external ? t.external.writable : t.source !== TaskSource.Meeting),
     );
 
