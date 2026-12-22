@@ -1,4 +1,5 @@
 import { usePendingDeleteStore } from '@/store/pendingDeleteStore';
+import { NAV_HEIGHT_PX } from '@/components/navHeight';
 
 /** "「…」を削除しました ／ 元に戻す" — shown while the latest delete can still be undone. */
 export function UndoDeleteToast() {
@@ -9,7 +10,7 @@ export function UndoDeleteToast() {
     <div
       role="status"
       className="fixed left-1/2 z-50 flex w-[calc(100%-24px)] max-w-[456px] -translate-x-1/2 items-center justify-between gap-2 rounded-lg border border-border bg-[#2f2f2f] py-1 pl-3.5 pr-1 shadow-xl shadow-black/50"
-      style={{ bottom: 'calc(env(safe-area-inset-bottom) + 76px)' }}
+      style={{ bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 12}px)` }}
     >
       <span className="min-w-0 truncate text-[12px] text-[#ececec]">
         「{latest.taskName}」を削除しました

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAuthClientForTesting } from './client';
+import { createAuthClientForTesting, PROACTIVE_REFRESH_LEAD_MS } from './client';
 import type { GisOAuth2, TokenClient, TokenClientError, TokenResponse } from './gisLoader';
 import { AuthDeniedError, AuthRequiredError } from './errors';
 
@@ -7,7 +7,7 @@ interface MockGis {
   oauth2: GisOAuth2;
   triggerCallback: (response: TokenResponse) => void;
   triggerError: (err: TokenClientError) => void;
-  requestCalls: Array<{ prompt?: string }>;
+  requestCalls: Array<{ prompt?: string; login_hint?: string }>;
   revokeCalls: string[];
   initCalls: number;
 }
@@ -15,7 +15,7 @@ interface MockGis {
 function createMockGis(): MockGis {
   let cb: ((response: TokenResponse) => void) | null = null;
   let errCb: ((err: TokenClientError) => void) | null = null;
-  const requestCalls: Array<{ prompt?: string }> = [];
+  const requestCalls: Array<{ prompt?: string; login_hint?: string }> = [];
   const revokeCalls: string[] = [];
   let initCalls = 0;
   const tokenClient: TokenClient = {
@@ -240,5 +240,76 @@ describe('GoogleAuthClient', () => {
     expect(client.getState().accessToken).toBeNull();
     expect(storage.getItem('taskchute.auth.token')).toBeNull();
     expect(gis.revokeCalls).toEqual(['token-to-revoke']);
+  });
+});
+
+describe('GoogleAuthClient proactive renewal', () => {
+  const HOUR = 60 * 60 * 1000;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function storedSession(expiresInMs: number) {
+    const storage = createMemoryStorage();
+    storage.setItem(
+      'taskchute.auth.token',
+      JSON.stringify({
+        accessToken: 'cached-token',
+        expiresAt: Date.now() + expiresInMs,
+        userEmail: 'cached@example.com',
+      }),
+    );
+    return storage;
+  }
+
+  it('renews silently shortly before expiry, naming the account, without leaving the session', async () => {
+    const { client, gis } = setup({ preloadStorage: storedSession(HOUR) });
+    await vi.advanceTimersByTimeAsync(HOUR - PROACTIVE_REFRESH_LEAD_MS - 1000);
+    expect(gis.requestCalls).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    await waitForRequest(gis, 1);
+    expect(gis.requestCalls[0]).toEqual({ prompt: 'none', login_hint: 'cached@example.com' });
+    expect(client.getState().status).toBe('authenticated');
+
+    gis.triggerCallback({ access_token: 'renewed-token', expires_in: 3600 });
+    expect(client.getState()).toMatchObject({
+      status: 'authenticated',
+      accessToken: 'renewed-token',
+    });
+  });
+
+  it('keeps the current token when a background renewal fails', async () => {
+    const { client, gis } = setup({ preloadStorage: storedSession(HOUR) });
+    await vi.advanceTimersByTimeAsync(HOUR - PROACTIVE_REFRESH_LEAD_MS + 1000);
+    await waitForRequest(gis, 1);
+    gis.triggerCallback({ error: 'interaction_required' });
+    expect(client.getState()).toMatchObject({
+      status: 'authenticated',
+      accessToken: 'cached-token',
+    });
+  });
+
+  it('renews on coming back to the app only when the token is close to expiry', async () => {
+    const { client, gis } = setup({ preloadStorage: storedSession(HOUR) });
+    client.onVisible();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gis.requestCalls).toHaveLength(0);
+
+    const near = setup({ preloadStorage: storedSession(PROACTIVE_REFRESH_LEAD_MS - 60_000) });
+    near.client.onVisible();
+    await waitForRequest(near.gis, 1);
+    expect(near.gis.requestCalls[0]?.prompt).toBe('none');
+  });
+
+  it('names the last account on a silent sign-in after the token has expired', async () => {
+    const storage = createMemoryStorage();
+    storage.setItem('taskchute.auth.lastEmail', 'last@example.com');
+    const { client, gis } = setup({ preloadStorage: storage });
+    void client.ensureToken().catch(() => undefined);
+    await waitForRequest(gis, 1);
+    expect(gis.requestCalls[0]).toEqual({ prompt: 'none', login_hint: 'last@example.com' });
   });
 });

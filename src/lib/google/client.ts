@@ -27,6 +27,8 @@ export interface AuthClient {
   signOut(): Promise<void>;
   subscribe(listener: (state: AuthState) => void): () => void;
   getState(): AuthState;
+  /** The app was shown again: renew in the background if the token is close to expiry. */
+  onVisible(): void;
 }
 
 export const AUTH_SCOPES = [
@@ -51,6 +53,18 @@ export function getScopes(): string {
 }
 
 const TOKEN_STORAGE_KEY = 'taskchute.auth.token';
+/**
+ * The last signed-in account's email, kept after its token expires (unlike
+ * the token itself) so the next silent renewal can name the account.
+ */
+const LAST_EMAIL_STORAGE_KEY = 'taskchute.auth.lastEmail';
+/**
+ * Google access tokens live 1 hour and can't be extended. Renewing silently
+ * this long before expiry (and when the app comes back to the screen)
+ * keeps the session going without ever reaching the expiry, so the login
+ * screen only shows when the browser blocks silent renewal.
+ */
+export const PROACTIVE_REFRESH_LEAD_MS = 5 * 60_000;
 const TOKEN_EXPIRY_SAFETY_MS = 60_000;
 // A silent (prompt:'none') token request normally resolves within ~1-2s via
 // GIS's hidden iframe — but if the browser blocks that iframe's third-party
@@ -132,7 +146,10 @@ class GoogleAuthClient implements AuthClient {
     resolve: (token: string) => void;
     reject: (err: Error) => void;
     interactive: boolean;
+    /** A proactive renewal while the current token is still valid: failing it keeps the session. */
+    background: boolean;
   } | null = null;
+  private refreshTimer: number | null = null;
   private readonly now: () => number;
   private readonly deps: ClientDeps;
 
@@ -149,6 +166,7 @@ class GoogleAuthClient implements AuthClient {
         userEmail: restored.userEmail,
         error: null,
       });
+      this.scheduleRefresh(restored.expiresAt);
     } else {
       this.setState({ status: 'unauthenticated', accessToken: null, expiresAt: null, error: null });
     }
@@ -156,6 +174,40 @@ class GoogleAuthClient implements AuthClient {
 
   getState(): AuthState {
     return this.state;
+  }
+
+  /**
+   * Renews the token in the background shortly before it expires. Timers
+   * in a hidden tab can be held back by the browser, so coming back to the
+   * screen checks again (see onVisible).
+   */
+  private scheduleRefresh(expiresAt: number): void {
+    if (this.refreshTimer != null) window.clearTimeout(this.refreshTimer);
+    const delay = Math.max(0, expiresAt - PROACTIVE_REFRESH_LEAD_MS - this.now());
+    this.refreshTimer = window.setTimeout(() => {
+      this.refreshTimer = null;
+      this.refreshInBackground();
+    }, delay);
+  }
+
+  /** Called when the app is shown again (tab switch, PWA resumed). */
+  onVisible(): void {
+    const { status, expiresAt } = this.state;
+    if (status !== 'authenticated' || !expiresAt) return;
+    if (expiresAt - this.now() <= PROACTIVE_REFRESH_LEAD_MS) this.refreshInBackground();
+  }
+
+  private refreshInBackground(): void {
+    if (this.inflight || this.state.status !== 'authenticated') return;
+    void this.requestToken({ interactive: false, background: true }).catch(() => undefined);
+  }
+
+  private lastEmail(): string | undefined {
+    try {
+      return this.state.userEmail ?? this.deps.storage.getItem(LAST_EMAIL_STORAGE_KEY) ?? undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   subscribe(listener: (s: AuthState) => void): () => void {
@@ -182,6 +234,13 @@ class GoogleAuthClient implements AuthClient {
   async signOut(): Promise<void> {
     const token = this.state.accessToken;
     writeStored(this.deps.storage, null);
+    if (this.refreshTimer != null) window.clearTimeout(this.refreshTimer);
+    this.refreshTimer = null;
+    try {
+      this.deps.storage.removeItem(LAST_EMAIL_STORAGE_KEY);
+    } catch {
+      // storage unavailable
+    }
     this.setState({
       status: 'unauthenticated',
       accessToken: null,
@@ -224,13 +283,15 @@ class GoogleAuthClient implements AuthClient {
     await this.initPromise;
   }
 
-  private requestToken(options: { interactive: boolean }): Promise<string> {
+  private requestToken(options: { interactive: boolean; background?: boolean }): Promise<string> {
     if (this.inflight) {
       // If a non-interactive request is in flight and the caller now wants interactive,
       // upgrade the request (next callback resolution will satisfy both).
       if (options.interactive && !this.inflight.interactive) {
         this.inflight.interactive = true;
       }
+      // Someone now actually needs the token: it's no longer just a background renewal.
+      if (!options.background) this.inflight.background = false;
       return this.inflight.promise;
     }
 
@@ -247,9 +308,11 @@ class GoogleAuthClient implements AuthClient {
       resolve: resolveFn,
       reject: rejectFn,
       interactive: options.interactive,
+      background: !!options.background,
     };
     this.inflight = inflight;
-    this.setState({ status: 'authenticating', error: null });
+    // A background renewal keeps the app as it is (no "signing in" state).
+    if (!inflight.background) this.setState({ status: 'authenticating', error: null });
 
     // Silent (non-interactive) requests can go unanswered forever instead of
     // cleanly erroring (see SILENT_TOKEN_TIMEOUT_MS) — this covers the whole
@@ -277,7 +340,10 @@ class GoogleAuthClient implements AuthClient {
         await this.ensureInitialized();
         if (!this.tokenClient) throw new Error('Token client not initialized');
         if (this.inflight !== inflight) return; // signOut, or the silent timeout already fired
-        this.tokenClient.requestAccessToken({ prompt: inflight.interactive ? '' : 'none' });
+        this.tokenClient.requestAccessToken({
+          prompt: inflight.interactive ? '' : 'none',
+          login_hint: this.lastEmail(),
+        });
       } catch (err) {
         const current = this.inflight;
         this.inflight = null;
@@ -294,6 +360,18 @@ class GoogleAuthClient implements AuthClient {
     const inflight = this.inflight;
     this.inflight = null;
     if (response.error || !response.access_token) {
+      // A proactive renewal failed while the current token is still good:
+      // keep using it; the renewal on actual expiry (or the login screen) follows.
+      const { accessToken, expiresAt: currentExpiry } = this.state;
+      if (
+        inflight?.background &&
+        accessToken &&
+        currentExpiry &&
+        currentExpiry > this.now() + TOKEN_EXPIRY_SAFETY_MS
+      ) {
+        inflight.reject(new AuthRequiredError(response.error ?? 'background_refresh_failed'));
+        return;
+      }
       const reason = response.error ?? 'token_acquisition_failed';
       const error =
         reason === 'interaction_required' ||
@@ -323,6 +401,7 @@ class GoogleAuthClient implements AuthClient {
       expiresAt,
       userEmail: this.state.userEmail,
     });
+    this.scheduleRefresh(expiresAt);
     // Fire-and-forget userinfo enrichment.
     const fetchUserInfo = this.deps.fetchUserInfo ?? defaultFetchUserInfo;
     void fetchUserInfo(response.access_token).then(({ email }) => {
@@ -333,6 +412,11 @@ class GoogleAuthClient implements AuthClient {
           expiresAt,
           userEmail: email,
         });
+        try {
+          this.deps.storage.setItem(LAST_EMAIL_STORAGE_KEY, email);
+        } catch {
+          // storage unavailable
+        }
       }
     });
     inflight?.resolve(response.access_token);
@@ -341,6 +425,16 @@ class GoogleAuthClient implements AuthClient {
   private handleTokenError(err: AuthDeniedError): void {
     const inflight = this.inflight;
     this.inflight = null;
+    const { accessToken, expiresAt } = this.state;
+    if (
+      inflight?.background &&
+      accessToken &&
+      expiresAt &&
+      expiresAt > this.now() + TOKEN_EXPIRY_SAFETY_MS
+    ) {
+      inflight.reject(err);
+      return;
+    }
     this.setState({ status: 'unauthenticated', error: err.message });
     inflight?.reject(err);
   }

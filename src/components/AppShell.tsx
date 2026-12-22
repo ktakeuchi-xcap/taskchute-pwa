@@ -9,6 +9,7 @@ import { HeaderSlotContext } from '@/components/headerSlotContext';
 import { AddSheet } from '@/components/AddSheet';
 import { UndoDeleteToast } from '@/features/tasks/components/UndoDeleteToast';
 import { useIsWide } from '@/hooks/useIsWide';
+import { NAV_HEIGHT_PX } from '@/components/navHeight';
 
 const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'today', label: '今日' },
@@ -102,7 +103,7 @@ export function AppShell({ children }: AppShellProps) {
 
         <main
           className="flex-1 overflow-y-auto"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 64px)' }}
+          style={{ paddingBottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX}px)` }}
         >
           <HeaderSlotContext.Provider value={slots}>{children}</HeaderSlotContext.Provider>
         </main>
@@ -113,7 +114,7 @@ export function AppShell({ children }: AppShellProps) {
           onClick={() => setAddSheetOpen(true)}
           className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-[10px] border border-[#303030] bg-[#262626] text-[#d4d4d4] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
           style={{
-            bottom: 'calc(env(safe-area-inset-bottom) + 80px)',
+            bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 16}px)`,
             right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
           }}
         >
@@ -124,7 +125,7 @@ export function AppShell({ children }: AppShellProps) {
           className="fixed bottom-0 left-1/2 z-20 w-full max-w-[480px] -translate-x-1/2 border-t border-[#222222] bg-background md:max-w-none"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
-          <div className="mx-auto flex h-16 max-w-[640px]">
+          <div className="mx-auto flex max-w-[640px]" style={{ height: `${NAV_HEIGHT_PX}px` }}>
             {TABS.map(({ id, label }) => {
               const active = currentTab === id;
               return (
