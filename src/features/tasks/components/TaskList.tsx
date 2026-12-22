@@ -25,9 +25,9 @@ export function TaskList({
   emptyMessage = '本日のタスクはまだありません',
   draggable = false,
 }: TaskListProps) {
-  const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ taskId: string; anchor: DOMRect } | null>(null);
   const startMutation = useStartTask();
-  const menuTask = tasks.find((t) => t.taskId === menuTaskId) ?? null;
+  const menuTask = tasks.find((t) => t.taskId === menu?.taskId) ?? null;
 
   if (tasks.length === 0) {
     return (
@@ -45,7 +45,7 @@ export function TaskList({
             isNext: task.taskId === nextTaskId,
             onStart: () => startMutation.mutate(task.taskId),
             isStarting: startMutation.isPending,
-            onOpenMenu: () => setMenuTaskId(task.taskId),
+            onOpenMenu: (anchor: DOMRect) => setMenu({ taskId: task.taskId, anchor }),
           };
           return draggable && task.source !== TaskSource.Meeting ? (
             <DraggableTaskRow key={task.taskId} {...rowProps} />
@@ -54,7 +54,11 @@ export function TaskList({
           );
         })}
       </div>
-      <TaskActionSheet task={menuTask} onClose={() => setMenuTaskId(null)} />
+      <TaskActionSheet
+        task={menuTask}
+        anchor={menu?.anchor ?? null}
+        onClose={() => setMenu(null)}
+      />
     </>
   );
 }

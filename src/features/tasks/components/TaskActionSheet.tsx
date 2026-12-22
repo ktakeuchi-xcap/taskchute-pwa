@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Pencil, Play, Scale, Square, Tag, Trash2 } from 'lucide-react';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { AnchoredCard } from '@/components/ui/anchored-card';
+import { usePrefersPointer } from '@/hooks/usePrefersPointer';
+import { TaskDetailPanel } from './TaskDetailPanel';
 import { CategoryChip } from './CategoryChip';
 import { cn } from '@/lib/utils';
 import { formatJst } from '@/lib/time/jst';
@@ -27,8 +29,8 @@ interface TaskActionSheetProps {
   task: Task | null;
   onClose: () => void;
   /**
-   * Where the task was clicked on screen. On a wide screen the details open
-   * beside it as a card (desktop-calendar style); otherwise as a bottom sheet.
+   * Where the task was clicked on screen. With a mouse the details open
+   * beside it as a panel (desktop-calendar style); on touch, as a bottom sheet.
    */
   anchor?: DOMRect | null;
 }
@@ -44,6 +46,7 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
   const startMutation = useStartTask();
   const endMutation = useEndTask();
   const deleteWithUndo = useDeleteWithUndo();
+  const finePointer = usePrefersPointer();
 
   // Back to the menu whenever a different task is opened (adjusting state
   // during render rather than in an effect, per React's guidance).
@@ -54,6 +57,16 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
   }
 
   if (!task) return null;
+
+  // With a mouse, details open as a panel beside the event (desktop-calendar
+  // style, any window width); on touch, as a bottom sheet.
+  if (anchor && finePointer) {
+    return (
+      <AnchoredCard anchor={anchor} onClose={onClose} label={task.taskName}>
+        <TaskDetailPanel task={task} onClose={onClose} />
+      </AnchoredCard>
+    );
+  }
 
   const isMeeting = task.source === TaskSource.Meeting;
   const isAllDay = isAllDayMeeting(task);
@@ -84,7 +97,6 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
     </span>
   );
 
-  const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
   const body = (
     <>
       {mode === 'edit' ? (
@@ -160,11 +172,7 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
     </>
   );
 
-  return anchor && wide ? (
-    <AnchoredCard anchor={anchor} onClose={onClose} title={title}>
-      {body}
-    </AnchoredCard>
-  ) : (
+  return (
     <BottomSheet open onClose={onClose} title={title}>
       {body}
     </BottomSheet>

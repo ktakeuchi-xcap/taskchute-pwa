@@ -19,7 +19,7 @@ interface TaskRowProps {
   onStart?: () => void;
   isStarting?: boolean;
   /** Opens the task's action sheet (edit / delete / 案件 / 工数). */
-  onOpenMenu?: () => void;
+  onOpenMenu?: (anchor: DOMRect) => void;
 }
 
 /**
@@ -116,7 +116,7 @@ export function TaskRow({
         <button
           type="button"
           aria-label={`「${task.taskName}」の操作`}
-          onClick={onOpenMenu}
+          onClick={(e) => onOpenMenu(e.currentTarget.getBoundingClientRect())}
           className="flex h-11 w-9 flex-shrink-0 items-center justify-center"
           style={{ color: tone.sub }}
         >

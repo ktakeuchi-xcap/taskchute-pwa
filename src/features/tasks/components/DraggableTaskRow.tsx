@@ -9,7 +9,7 @@ interface DraggableTaskRowProps {
   isNext?: boolean;
   onStart?: () => void;
   isStarting?: boolean;
-  onOpenMenu?: () => void;
+  onOpenMenu?: (anchor: DOMRect) => void;
 }
 
 /** Wraps TaskRow so it can be dragged onto a date in the 予定 tab's day strip. */
