@@ -16,7 +16,7 @@ import { ViewToggle } from '@/features/tasks/components/ViewToggle';
 import { estimateDayEnd, estimateDayEndFromSchedule } from '@/features/tasks/workload';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
-import { formatJst } from '@/lib/time/jst';
+import { formatJst, jstIsoDayOfWeek, WEEKDAY_JA } from '@/lib/time/jst';
 import { MAX_TODAY_DAYS, useUIStore } from '@/store/uiStore';
 import { useChangeTaskTime } from '@/features/tasks/hooks/useChangeTaskTime';
 import { useDisplayTasks } from '@/features/calendars/useCalendars';
@@ -85,6 +85,69 @@ const isTypingTarget = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
   (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
+/**
+ * One day of the list view: 終日, 完了済み (folded) and 予定. With several
+ * days shown, each day gets its own heading and set of sections.
+ */
+function DayListSections({
+  dayKey,
+  heading,
+  isToday,
+  displayTasks,
+  ownTasks,
+}: {
+  dayKey: string;
+  heading: string | null;
+  isToday: boolean;
+  displayTasks: Task[];
+  ownTasks: Task[];
+}) {
+  const p = useMemo(() => partition(displayTasks, dayKey), [displayTasks, dayKey]);
+  const ownP = useMemo(() => partition(ownTasks, dayKey), [ownTasks, dayKey]);
+  const allDayTasks = p.activeTasks.filter((t) => isAllDayMeeting(t));
+  const timedActiveTasks = p.activeTasks.filter((t) => !isAllDayMeeting(t));
+  return (
+    <div className="space-y-3">
+      {heading ? (
+        <h2 className="flex items-center gap-1.5 border-b border-[#262626] pb-1 text-[12px] font-semibold text-[#d4d4d4]">
+          {heading}
+          {isToday ? (
+            <span className="rounded-[4px] bg-[#df6057] px-1 text-[10px] font-semibold text-white">
+              今日
+            </span>
+          ) : null}
+        </h2>
+      ) : null}
+
+      {allDayTasks.length > 0 ? (
+        <section>
+          <h3 className="mb-1.5 text-[11px] font-medium text-muted-foreground">終日</h3>
+          <TaskList tasks={allDayTasks} nextTaskId={null} />
+        </section>
+      ) : null}
+
+      {p.doneTasks.length > 0 ? (
+        <CollapsibleSection title={`完了済み（${p.doneTasks.length}件）`}>
+          <TaskList tasks={p.doneTasks} nextTaskId={null} />
+        </CollapsibleSection>
+      ) : null}
+
+      <section>
+        <h3 className="mb-1.5 text-[11px] font-medium text-muted-foreground">予定</h3>
+        <TaskList
+          tasks={timedActiveTasks}
+          nextTaskId={isToday ? (ownP.next?.taskId ?? null) : null}
+          emptyMessage={
+            p.doneTasks.length > 0
+              ? 'この日のタスクはすべて完了しました'
+              : 'この日のタスクはまだありません'
+          }
+        />
+      </section>
+    </div>
+  );
+}
+
 export function TodayRoute() {
   const tasksQuery = useTasks();
   const waitingQuery = useWaitingTasks();
@@ -121,7 +184,6 @@ export function TodayRoute() {
   const tasks = useWithoutPendingDeletes(tasksQuery.data);
   // What the grid/list show: hidden calendars removed, other Google calendars added (display only).
   const displayTasks = useDisplayTasks(tasks, dates, now);
-  const p = useMemo(() => partition(displayTasks, dayKey), [displayTasks, dayKey]);
   const ownP = useMemo(() => partition(tasks, dayKey), [tasks, dayKey]);
   const todayP = useMemo(() => partition(tasks, formatJst(now, 'yyyy-MM-dd')), [tasks, now]);
   const dayEnd = useMemo(() => estimateDayEnd(todayP.todays, now), [todayP.todays, now]);
@@ -130,9 +192,6 @@ export function TodayRoute() {
     () => (todayShown ? null : estimateDayEndFromSchedule(ownP.todays)),
     [todayShown, ownP.todays],
   );
-
-  const allDayTasks = p.activeTasks.filter((t) => isAllDayMeeting(t));
-  const timedActiveTasks = p.activeTasks.filter((t) => !isAllDayMeeting(t));
 
   // 確認待ち due today or overdue (not yet completed).
   const dueWaitingTasks = useMemo(() => {
@@ -153,7 +212,6 @@ export function TodayRoute() {
       if (document.querySelector('[role="dialog"]')) return;
       if (/^[1-9]$/.test(e.key)) {
         setDays(Number(e.key));
-        setTodayView('timeline');
       } else if (e.key === 't' || e.key === 'T') {
         setDayOffset(0);
       } else if (e.key === 'ArrowLeft') {
@@ -197,7 +255,6 @@ export function TodayRoute() {
             value={days}
             onChange={(e) => {
               setDays(Number(e.target.value));
-              setTodayView('timeline');
             }}
             className="h-[27px] appearance-none rounded-md border border-[#303030] bg-[#262626] px-2 text-center text-[12px] text-[#d4d4d4] outline-none"
           >
@@ -283,35 +340,27 @@ export function TodayRoute() {
           ref={contentRef}
           className="min-h-0 flex-none space-y-4 overflow-y-auto px-3 pb-4 md:mx-auto md:w-full md:max-w-[720px]"
         >
-          {dayOffset === 0 ? nowPanel : null}
+          {todayShown ? nowPanel : null}
 
-          {allDayTasks.length > 0 ? (
-            <section>
-              <h2 className="mb-1.5 text-[11px] font-medium text-muted-foreground">終日</h2>
-              <TaskList tasks={allDayTasks} nextTaskId={null} />
-            </section>
-          ) : null}
+          {dates.map((d) => {
+            const key = formatJst(d, 'yyyy-MM-dd');
+            return (
+              <DayListSections
+                key={key}
+                dayKey={key}
+                heading={
+                  days > 1
+                    ? `${formatJst(d, 'M月d日')}（${WEEKDAY_JA[jstIsoDayOfWeek(d) % 7]}）`
+                    : null
+                }
+                isToday={key === formatJst(now, 'yyyy-MM-dd')}
+                displayTasks={displayTasks}
+                ownTasks={tasks}
+              />
+            );
+          })}
 
-          {p.doneTasks.length > 0 ? (
-            <CollapsibleSection title={`完了済み（${p.doneTasks.length}件）`}>
-              <TaskList tasks={p.doneTasks} nextTaskId={null} />
-            </CollapsibleSection>
-          ) : null}
-
-          <section>
-            <h2 className="mb-1.5 text-[11px] font-medium text-muted-foreground">予定</h2>
-            <TaskList
-              tasks={timedActiveTasks}
-              nextTaskId={ownP.next?.taskId ?? null}
-              emptyMessage={
-                p.doneTasks.length > 0
-                  ? 'この日のタスクはすべて完了しました'
-                  : 'この日のタスクはまだありません'
-              }
-            />
-          </section>
-
-          {dayOffset === 0 && dueWaitingTasks.length > 0 ? (
+          {todayShown && dueWaitingTasks.length > 0 ? (
             <section>
               <h2 className="mb-1.5 text-[11px] font-medium text-muted-foreground">
                 本日の確認待ち

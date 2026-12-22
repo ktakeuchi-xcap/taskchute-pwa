@@ -243,6 +243,12 @@
   #root {
     @apply h-full;
   }
+  /* A sideways trackpad swipe moves days in the time grid, as in a calendar
+     app — not the browser's back / forward (one-page app: nothing to go back to). */
+  html,
+  body {
+    overscroll-behavior-x: none;
+  }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     -webkit-tap-highlight-color: transparent;

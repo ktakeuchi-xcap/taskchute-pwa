@@ -279,9 +279,13 @@ export function DayTimeline({
     }, 180);
   };
 
-  const handleWheel = (e: React.WheelEvent) => {
-    if (!onShiftDays || gestureRef.current) return;
+  const handleWheel = (e: WheelEvent) => {
+    if (!onShiftDays) return;
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    // A sideways two-finger swipe moves the days here; without this the
+    // browser takes it as back / forward (the grid itself doesn't scroll sideways).
+    e.preventDefault();
+    if (gestureRef.current) return;
     const w = columnWidth();
     let next = offsetRef.current - e.deltaX;
     // Continuous: every full column scrolled past moves one day.
@@ -297,6 +301,19 @@ export function DayTimeline({
     if (wheelIdleRef.current != null) window.clearTimeout(wheelIdleRef.current);
     wheelIdleRef.current = window.setTimeout(() => settle(offsetRef.current), 140);
   };
+
+  // Native, non-passive listener: React's onWheel can't preventDefault.
+  const wheelHandlerRef = useRef(handleWheel);
+  useEffect(() => {
+    wheelHandlerRef.current = handleWheel;
+  });
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => wheelHandlerRef.current(e);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   const handleScrollerPointerDown = (e: React.PointerEvent) => {
     if (!onShiftDays || e.pointerType === 'mouse') return;
@@ -635,7 +652,6 @@ export function DayTimeline({
           ref={scrollRef}
           className="absolute inset-0 overflow-y-auto overscroll-x-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{ touchAction: 'pan-y' }}
-          onWheel={handleWheel}
           onPointerDown={handleScrollerPointerDown}
           onPointerMove={handleScrollerPointerMove}
           onPointerUp={handleScrollerPointerEnd}
