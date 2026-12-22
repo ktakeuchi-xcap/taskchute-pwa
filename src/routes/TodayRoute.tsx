@@ -5,7 +5,10 @@ import { CollapsibleSection } from '@/components/ui/collapsible-section';
 import { HeaderActions, HeaderAside, HeaderTitle } from '@/components/HeaderSlot';
 import { useFillViewportHeight } from '@/hooks/useFillViewportHeight';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
-import { useWithoutPendingDeletes } from '@/features/tasks/hooks/useDeleteWithUndo';
+import {
+  useDeleteManyWithUndo,
+  useWithoutPendingDeletes,
+} from '@/features/tasks/hooks/useDeleteWithUndo';
 import { useWaitingTasks } from '@/features/waiting/hooks/useWaitingTasks';
 import { WaitingTaskListItems } from '@/features/waiting/components/WaitingTaskListItems';
 import { DayTimeline } from '@/features/tasks/components/DayTimeline';
@@ -194,6 +197,7 @@ export function TodayRoute() {
   const todayShown = dayOffset <= 0 && dayOffset + days > 0;
 
   const tasks = useWithoutPendingDeletes(tasksQuery.data);
+  const deleteMany = useDeleteManyWithUndo();
   // What the grid/list show: hidden calendars removed, other Google calendars added (display only).
   const displayTasks = useDisplayTasks(tasks, dates, now);
   const ownP = useMemo(() => partition(tasks, dayKey), [tasks, dayKey]);
@@ -325,6 +329,7 @@ export function TodayRoute() {
             dates={dates}
             tasks={displayTasks}
             showDayHeader
+            onDeleteTasks={deleteMany}
             selectedTaskId={selection?.taskId ?? null}
             onSelectTask={(t, anchor) => {
               // Picking a block discards an unsaved new-task slot, as in the calendar.

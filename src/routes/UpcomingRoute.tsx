@@ -19,7 +19,10 @@ import { useTasks } from '@/features/tasks/hooks/useTasks';
 import { useUpdateTask } from '@/features/tasks/hooks/useTaskMutations';
 import { useChangeTaskTime } from '@/features/tasks/hooks/useChangeTaskTime';
 import { useUIStore } from '@/store/uiStore';
-import { useWithoutPendingDeletes } from '@/features/tasks/hooks/useDeleteWithUndo';
+import {
+  useDeleteManyWithUndo,
+  useWithoutPendingDeletes,
+} from '@/features/tasks/hooks/useDeleteWithUndo';
 import { TaskActionSheet } from '@/features/tasks/components/TaskActionSheet';
 import { HeaderActions } from '@/components/HeaderSlot';
 import { useDisplayTasks } from '@/features/calendars/useCalendars';
@@ -158,6 +161,7 @@ export function UpcomingRoute() {
   );
 
   const visibleTasks = useWithoutPendingDeletes(tasksQuery.data);
+  const deleteMany = useDeleteManyWithUndo();
   const tasksByDay = useMemo(() => {
     const map = new Map<string, Task[]>();
     for (const t of visibleTasks) {
@@ -341,6 +345,7 @@ export function UpcomingRoute() {
             <DayTimeline
               dates={[selectedDate]}
               tasks={selectedTasks}
+              onDeleteTasks={deleteMany}
               selectedTaskId={selection?.taskId ?? null}
               onSelectTask={(t, anchor) => {
                 // Picking a block discards an unsaved new-task slot, as in the calendar.

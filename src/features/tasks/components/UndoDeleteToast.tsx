@@ -13,7 +13,7 @@ export function UndoDeleteToast() {
       style={{ bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 12}px)` }}
     >
       <span className="min-w-0 truncate text-[12px] text-[#ececec]">
-        「{latest.taskName}」を削除しました
+        {latest.batchIds ? `${latest.batchIds.length}件` : `「${latest.taskName}」`}を削除しました
       </span>
       <button
         type="button"

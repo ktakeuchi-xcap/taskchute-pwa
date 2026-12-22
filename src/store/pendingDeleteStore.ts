@@ -6,6 +6,8 @@ export const UNDO_WINDOW_MS = 5000;
 interface PendingDelete {
   taskId: string;
   taskName: string;
+  /** Deleted together (several selected on the timeline): one undo restores them all. */
+  batchIds?: readonly string[];
 }
 
 interface PendingDeleteState {
@@ -14,6 +16,8 @@ interface PendingDeleteState {
   /** The most recent pending delete — the one the undo toast offers to restore. */
   latest: PendingDelete | null;
   request: (item: PendingDelete, commit: (taskId: string) => void) => void;
+  /** Several at once; the toast offers to restore them together. */
+  requestMany: (items: PendingDelete[], commit: (taskId: string) => void) => void;
   undo: (taskId: string) => void;
 }
 
@@ -49,10 +53,27 @@ export const usePendingDeleteStore = create<PendingDeleteState>((set, get) => ({
     timers.set(taskId, { timer: window.setTimeout(run, UNDO_WINDOW_MS), commit: run });
     set((s) => ({ pendingIds: new Set(s.pendingIds).add(taskId), latest: { taskId, taskName } }));
   },
+  requestMany: (items, commit) => {
+    if (items.length === 0) return;
+    for (const item of items) get().request(item, commit);
+    if (items.length > 1) {
+      set({
+        latest: {
+          taskId: items[0]!.taskId,
+          taskName: `${items.length}件`,
+          batchIds: items.map((i) => i.taskId),
+        },
+      });
+    }
+  },
   undo: (taskId) => {
-    settle(taskId);
+    const latest = get().latest;
+    const ids = latest?.taskId === taskId && latest.batchIds ? latest.batchIds : [taskId];
     const next = new Set(get().pendingIds);
-    next.delete(taskId);
+    for (const id of ids) {
+      settle(id);
+      next.delete(id);
+    }
     set((s) => ({ pendingIds: next, latest: s.latest?.taskId === taskId ? null : s.latest }));
   },
 }));
