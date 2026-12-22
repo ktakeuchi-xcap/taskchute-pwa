@@ -1,6 +1,28 @@
-export type ProgressVariant = 'plain' | 'rainbow' | 'candy' | 'comet' | 'eater' | 'inchworm';
+export type ProgressVariant =
+  | 'plain'
+  | 'rainbow'
+  | 'candy'
+  | 'comet'
+  | 'eater'
+  | 'inchworm'
+  | 'neon'
+  | 'ember'
+  | 'shimmer'
+  | 'sparkle'
+  | 'heartbeat';
 
-const FUN_VARIANTS: ProgressVariant[] = ['rainbow', 'candy', 'comet', 'eater', 'inchworm'];
+export const FUN_VARIANTS: ProgressVariant[] = [
+  'rainbow',
+  'candy',
+  'comet',
+  'eater',
+  'inchworm',
+  'neon',
+  'ember',
+  'shimmer',
+  'sparkle',
+  'heartbeat',
+];
 
 /** Roughly one running-task session in four gets a playful progress bar. */
 export const FUN_ONE_IN = 4;
