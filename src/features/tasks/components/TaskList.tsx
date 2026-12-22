@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { cn } from '@/lib/utils';
 import { TaskRow } from './TaskRow';
 import { DraggableTaskRow } from './DraggableTaskRow';
 import { TaskActionSheet } from './TaskActionSheet';
@@ -12,6 +13,8 @@ interface TaskListProps {
   emptyMessage?: string;
   /** When true, each row can be dragged (e.g. onto a date in 予定's day strip). */
   draggable?: boolean;
+  /** Narrow column (several days side by side): compact rows, see TaskRow. */
+  compact?: boolean;
 }
 
 /** All-day meetings float to the top; everything else keeps its given order. */
@@ -24,6 +27,7 @@ export function TaskList({
   nextTaskId,
   emptyMessage = '本日のタスクはまだありません',
   draggable = false,
+  compact = false,
 }: TaskListProps) {
   const [menu, setMenu] = useState<{ taskId: string; anchor: DOMRect } | null>(null);
   const startMutation = useStartTask();
@@ -31,7 +35,12 @@ export function TaskList({
 
   if (tasks.length === 0) {
     return (
-      <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted-foreground">
+      <div
+        className={cn(
+          'rounded-md border border-dashed border-border text-center text-muted-foreground',
+          compact ? 'px-2 py-3 text-[11px]' : 'px-4 py-6 text-[12px]',
+        )}
+      >
         {emptyMessage}
       </div>
     );
@@ -46,6 +55,7 @@ export function TaskList({
             onStart: () => startMutation.mutate(task.taskId),
             isStarting: startMutation.isPending,
             onOpenMenu: (anchor: DOMRect) => setMenu({ taskId: task.taskId, anchor }),
+            compact,
           };
           return draggable && task.source !== TaskSource.Meeting ? (
             <DraggableTaskRow key={task.taskId} {...rowProps} />

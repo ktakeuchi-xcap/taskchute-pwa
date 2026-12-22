@@ -7,6 +7,7 @@ import { useEndTask } from '@/features/tasks/hooks/useTaskMutations';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
 import { EVENT_TONES } from '@/features/tasks/eventTone';
 import { TaskTimer } from './TaskTimer';
+import { NAV_HEIGHT_PX } from '@/components/navHeight';
 
 /**
  * Persistent floating widget (Meet-style "picture in picture") shown while a
@@ -35,7 +36,7 @@ export function FloatingTimer() {
         aria-label="タイマーを開く"
         className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-[10px] border border-[#303030] bg-[#252525] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
         style={{
-          bottom: 'calc(env(safe-area-inset-bottom) + 136px)',
+          bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 72}px)`,
           right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
         }}
       >
@@ -53,7 +54,7 @@ export function FloatingTimer() {
     <div
       className="fixed z-30 flex w-60 flex-col gap-1.5"
       style={{
-        bottom: 'calc(env(safe-area-inset-bottom) + 136px)',
+        bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 72}px)`,
         right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
       }}
     >

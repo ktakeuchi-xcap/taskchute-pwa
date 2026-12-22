@@ -15,7 +15,12 @@ export interface GisOAuth2 {
 }
 
 export interface TokenClient {
-  requestAccessToken(overrides?: { prompt?: string; hint?: string; state?: string }): void;
+  requestAccessToken(overrides?: {
+    prompt?: string;
+    /** Which Google account to use (its email): lets a silent renewal pick the right one. */
+    login_hint?: string;
+    state?: string;
+  }): void;
 }
 
 export interface TokenResponse {

@@ -8,6 +8,7 @@ function fakeClient(): AuthClient {
     signIn: vi.fn(async () => 'unused'),
     signOut: vi.fn(async () => undefined),
     subscribe: () => () => undefined,
+    onVisible: () => undefined,
     getState: (): AuthState => ({
       status: 'authenticated',
       accessToken: 'token',

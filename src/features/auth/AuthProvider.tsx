@@ -43,7 +43,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // Attempt silent renewal on mount. We don't care if it fails — the gate UI
     // will offer a sign-in button if so.
     void client.ensureToken().catch(() => undefined);
-    return unsubscribe;
+    // Coming back to the app (tab switch, PWA resumed): renew before the token runs out.
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') client.onVisible();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [client]);
 
   const value = useMemo<AuthContextValue>(() => ({ client, state }), [client, state]);
