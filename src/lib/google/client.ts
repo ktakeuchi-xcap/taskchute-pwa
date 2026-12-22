@@ -27,7 +27,7 @@ export interface AuthClient {
   signOut(): Promise<void>;
   subscribe(listener: (state: AuthState) => void): () => void;
   getState(): AuthState;
-  /** The app was shown again: renew in the background if the token is close to expiry. */
+  /** The app was shown again: if the token is close to expiry, renew on the next user action. */
   onVisible(): void;
 }
 
@@ -59,10 +59,11 @@ const TOKEN_STORAGE_KEY = 'taskchute.auth.token';
  */
 const LAST_EMAIL_STORAGE_KEY = 'taskchute.auth.lastEmail';
 /**
- * Google access tokens live 1 hour and can't be extended. Renewing silently
- * this long before expiry (and when the app comes back to the screen)
- * keeps the session going without ever reaching the expiry, so the login
- * screen only shows when the browser blocks silent renewal.
+ * Google access tokens live 1 hour and can't be extended. From this long
+ * before expiry, the next click / key press renews the token in the
+ * background, so the session keeps going without reaching the expiry.
+ * (Google's token request opens a short-lived popup, which browsers only
+ * allow right after a user action — a timer alone gets it blocked.)
  */
 export const PROACTIVE_REFRESH_LEAD_MS = 5 * 60_000;
 const TOKEN_EXPIRY_SAFETY_MS = 60_000;
@@ -150,6 +151,7 @@ class GoogleAuthClient implements AuthClient {
     background: boolean;
   } | null = null;
   private refreshTimer: number | null = null;
+  private gestureListener: (() => void) | null = null;
   private readonly now: () => number;
   private readonly deps: ClientDeps;
 
@@ -186,15 +188,36 @@ class GoogleAuthClient implements AuthClient {
     const delay = Math.max(0, expiresAt - PROACTIVE_REFRESH_LEAD_MS - this.now());
     this.refreshTimer = window.setTimeout(() => {
       this.refreshTimer = null;
-      this.refreshInBackground();
+      this.armGestureRefresh();
     }, delay);
+  }
+
+  /** Renews on the next user action (see PROACTIVE_REFRESH_LEAD_MS for why). */
+  private armGestureRefresh(): void {
+    if (this.gestureListener || typeof window === 'undefined') return;
+    const onGesture = () => {
+      this.disarmGestureRefresh();
+      this.refreshInBackground();
+    };
+    this.gestureListener = onGesture;
+    // pointerup covers mouse and touch (the press before it already counts
+    // as the user's action); keydown covers the keyboard.
+    window.addEventListener('pointerup', onGesture, true);
+    window.addEventListener('keydown', onGesture, true);
+  }
+
+  private disarmGestureRefresh(): void {
+    if (!this.gestureListener) return;
+    window.removeEventListener('pointerup', this.gestureListener, true);
+    window.removeEventListener('keydown', this.gestureListener, true);
+    this.gestureListener = null;
   }
 
   /** Called when the app is shown again (tab switch, PWA resumed). */
   onVisible(): void {
     const { status, expiresAt } = this.state;
     if (status !== 'authenticated' || !expiresAt) return;
-    if (expiresAt - this.now() <= PROACTIVE_REFRESH_LEAD_MS) this.refreshInBackground();
+    if (expiresAt - this.now() <= PROACTIVE_REFRESH_LEAD_MS) this.armGestureRefresh();
   }
 
   private refreshInBackground(): void {
@@ -236,6 +259,7 @@ class GoogleAuthClient implements AuthClient {
     writeStored(this.deps.storage, null);
     if (this.refreshTimer != null) window.clearTimeout(this.refreshTimer);
     this.refreshTimer = null;
+    this.disarmGestureRefresh();
     try {
       this.deps.storage.removeItem(LAST_EMAIL_STORAGE_KEY);
     } catch {

@@ -265,11 +265,18 @@ describe('GoogleAuthClient proactive renewal', () => {
     return storage;
   }
 
-  it('renews silently shortly before expiry, naming the account, without leaving the session', async () => {
+  const userAction = () => window.dispatchEvent(new Event('pointerup'));
+
+  it('renews on the first user action shortly before expiry, naming the account, without leaving the session', async () => {
     const { client, gis } = setup({ preloadStorage: storedSession(HOUR) });
     await vi.advanceTimersByTimeAsync(HOUR - PROACTIVE_REFRESH_LEAD_MS - 1000);
+    userAction();
+    await vi.advanceTimersByTimeAsync(0);
     expect(gis.requestCalls).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(2000);
+    // Not on the timer alone (the browser would block the popup) — on the next action.
+    expect(gis.requestCalls).toHaveLength(0);
+    userAction();
     await waitForRequest(gis, 1);
     expect(gis.requestCalls[0]).toEqual({ prompt: 'none', login_hint: 'cached@example.com' });
     expect(client.getState().status).toBe('authenticated');
@@ -284,6 +291,7 @@ describe('GoogleAuthClient proactive renewal', () => {
   it('keeps the current token when a background renewal fails', async () => {
     const { client, gis } = setup({ preloadStorage: storedSession(HOUR) });
     await vi.advanceTimersByTimeAsync(HOUR - PROACTIVE_REFRESH_LEAD_MS + 1000);
+    userAction();
     await waitForRequest(gis, 1);
     gis.triggerCallback({ error: 'interaction_required' });
     expect(client.getState()).toMatchObject({
@@ -292,14 +300,17 @@ describe('GoogleAuthClient proactive renewal', () => {
     });
   });
 
-  it('renews on coming back to the app only when the token is close to expiry', async () => {
+  it('renews (on the next action) after coming back to the app only when the token is close to expiry', async () => {
     const { client, gis } = setup({ preloadStorage: storedSession(HOUR) });
     client.onVisible();
+    userAction();
     await vi.advanceTimersByTimeAsync(0);
     expect(gis.requestCalls).toHaveLength(0);
+    await client.signOut(); // drop its listeners before the next client
 
     const near = setup({ preloadStorage: storedSession(PROACTIVE_REFRESH_LEAD_MS - 60_000) });
     near.client.onVisible();
+    userAction();
     await waitForRequest(near.gis, 1);
     expect(near.gis.requestCalls[0]?.prompt).toBe('none');
   });
