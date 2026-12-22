@@ -19,6 +19,8 @@ import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
 import { formatJst, jstIsoDayOfWeek, WEEKDAY_JA } from '@/lib/time/jst';
 import { MAX_TODAY_DAYS, useUIStore } from '@/store/uiStore';
 import { useChangeTaskTime } from '@/features/tasks/hooks/useChangeTaskTime';
+import { useIsWide } from '@/hooks/useIsWide';
+import { cn } from '@/lib/utils';
 import { useDisplayTasks } from '@/features/calendars/useCalendars';
 import { CalendarVisibilityMenu } from '@/features/calendars/CalendarVisibilityMenu';
 
@@ -95,7 +97,9 @@ function DayListSections({
   isToday,
   displayTasks,
   ownTasks,
+  compact,
 }: {
+  compact: boolean;
   dayKey: string;
   heading: string | null;
   isToday: boolean;
@@ -122,25 +126,30 @@ function DayListSections({
       {allDayTasks.length > 0 ? (
         <section>
           <h3 className="mb-1.5 text-[11px] font-medium text-muted-foreground">終日</h3>
-          <TaskList tasks={allDayTasks} nextTaskId={null} />
+          <TaskList tasks={allDayTasks} nextTaskId={null} compact={compact} />
         </section>
       ) : null}
 
       {p.doneTasks.length > 0 ? (
         <CollapsibleSection title={`完了済み（${p.doneTasks.length}件）`}>
-          <TaskList tasks={p.doneTasks} nextTaskId={null} />
+          <TaskList tasks={p.doneTasks} nextTaskId={null} compact={compact} />
         </CollapsibleSection>
       ) : null}
 
       <section>
         <h3 className="mb-1.5 text-[11px] font-medium text-muted-foreground">予定</h3>
         <TaskList
+          compact={compact}
           tasks={timedActiveTasks}
           nextTaskId={isToday ? (ownP.next?.taskId ?? null) : null}
           emptyMessage={
-            p.doneTasks.length > 0
-              ? 'この日のタスクはすべて完了しました'
-              : 'この日のタスクはまだありません'
+            compact
+              ? p.doneTasks.length > 0
+                ? 'すべて完了'
+                : 'なし'
+              : p.doneTasks.length > 0
+                ? 'この日のタスクはすべて完了しました'
+                : 'この日のタスクはまだありません'
           }
         />
       </section>
@@ -160,6 +169,9 @@ export function TodayRoute() {
   const setAddSheetOpen = useUIStore((s) => s.setAddSheetOpen);
   const openAddSheetWith = useUIStore((s) => s.openAddSheetWith);
   const changeTaskTime = useChangeTaskTime();
+  const wide = useIsWide();
+  /** Several days in the list on a wide screen: side by side, like the time grid's columns. */
+  const dayColumns = wide && days > 1;
   const [dayOffset, setDayOffset] = useState(0);
   const [selection, setSelection] = useState<{ taskId: string; anchor: DOMRect | null } | null>(
     null,
@@ -338,27 +350,39 @@ export function TodayRoute() {
       ) : (
         <div
           ref={contentRef}
-          className="min-h-0 flex-none space-y-4 overflow-y-auto px-3 pb-4 md:mx-auto md:w-full md:max-w-[720px]"
+          className={cn(
+            'min-h-0 flex-none space-y-4 overflow-y-auto px-3 pb-4',
+            // Several days on a wide screen use the full width (one column per day).
+            !dayColumns && 'md:mx-auto md:w-full md:max-w-[720px]',
+          )}
         >
-          {todayShown ? nowPanel : null}
+          {todayShown ? <div className="md:mx-auto md:max-w-[720px]">{nowPanel}</div> : null}
 
-          {dates.map((d) => {
-            const key = formatJst(d, 'yyyy-MM-dd');
-            return (
-              <DayListSections
-                key={key}
-                dayKey={key}
-                heading={
-                  days > 1
-                    ? `${formatJst(d, 'M月d日')}（${WEEKDAY_JA[jstIsoDayOfWeek(d) % 7]}）`
-                    : null
-                }
-                isToday={key === formatJst(now, 'yyyy-MM-dd')}
-                displayTasks={displayTasks}
-                ownTasks={tasks}
-              />
-            );
-          })}
+          <div
+            className={dayColumns ? 'grid items-start gap-3' : 'space-y-5'}
+            style={
+              dayColumns ? { gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))` } : undefined
+            }
+          >
+            {dates.map((d) => {
+              const key = formatJst(d, 'yyyy-MM-dd');
+              return (
+                <DayListSections
+                  key={key}
+                  dayKey={key}
+                  heading={
+                    days > 1
+                      ? `${formatJst(d, 'M月d日')}（${WEEKDAY_JA[jstIsoDayOfWeek(d) % 7]}）`
+                      : null
+                  }
+                  isToday={key === formatJst(now, 'yyyy-MM-dd')}
+                  displayTasks={displayTasks}
+                  ownTasks={tasks}
+                  compact={dayColumns}
+                />
+              );
+            })}
+          </div>
 
           {todayShown && dueWaitingTasks.length > 0 ? (
             <section>

@@ -15,6 +15,11 @@ interface TaskRowProps {
   isStarting?: boolean;
   /** Opens the task's action sheet (edit / delete / 案件 / 工数). */
   onOpenMenu?: (anchor: DOMRect) => void;
+  /**
+   * Narrow column (several days side by side): no leading time or buttons,
+   * so the title gets the width; the whole row opens the details instead.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -28,6 +33,7 @@ export function TaskRow({
   onStart,
   isStarting = false,
   onOpenMenu,
+  compact = false,
 }: TaskRowProps) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -38,7 +44,7 @@ export function TaskRow({
   const isMeeting = task.source === TaskSource.Meeting;
   const isAllDay = isAllDayMeeting(task);
   const tone = eventTone(task);
-  const canStart = !!onStart && !isMeeting && task.status === TaskStatus.NotStarted;
+  const canStart = !compact && !!onStart && !isMeeting && task.status === TaskStatus.NotStarted;
   const textOpacity = isPastEvent(task, now) ? PAST_TEXT_OPACITY : 1;
   const time = isAllDay ? '終日' : formatJst(task.scheduledStartTime, 'HH:mm');
   const meta = [
@@ -55,10 +61,29 @@ export function TaskRow({
   return (
     <div
       className={cn(
-        'relative flex min-h-[44px] items-center overflow-hidden rounded',
+        'relative flex items-center overflow-hidden rounded',
+        compact ? 'min-h-[34px]' : 'min-h-[44px]',
+        compact && onOpenMenu && 'cursor-pointer',
         isNext && 'outline outline-1 outline-white/25',
       )}
       style={{ background: tone.fill }}
+      onClick={
+        compact && onOpenMenu
+          ? (e) => onOpenMenu(e.currentTarget.getBoundingClientRect())
+          : undefined
+      }
+      role={compact && onOpenMenu ? 'button' : undefined}
+      tabIndex={compact && onOpenMenu ? 0 : undefined}
+      onKeyDown={
+        compact && onOpenMenu
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onOpenMenu(e.currentTarget.getBoundingClientRect());
+              }
+            }
+          : undefined
+      }
     >
       <span
         aria-hidden
@@ -66,15 +91,20 @@ export function TaskRow({
         style={{ background: tone.bar }}
       />
       <div
-        className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2.5 pr-1"
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2.5',
+          compact ? 'pr-2' : 'pr-1',
+        )}
         style={{ opacity: textOpacity }}
       >
-        <span
-          className="w-9 flex-shrink-0 text-[10.5px] font-medium tabular-nums"
-          style={{ color: tone.sub }}
-        >
-          {time}
-        </span>
+        {compact ? null : (
+          <span
+            className="w-9 flex-shrink-0 text-[10.5px] font-medium tabular-nums"
+            style={{ color: tone.sub }}
+          >
+            {time}
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <div
             className="flex min-w-0 items-center text-[10.5px] font-medium"
@@ -105,7 +135,7 @@ export function TaskRow({
           </svg>
         </button>
       ) : null}
-      {onOpenMenu ? (
+      {onOpenMenu && !compact ? (
         <button
           type="button"
           aria-label={`「${task.taskName}」の操作`}
