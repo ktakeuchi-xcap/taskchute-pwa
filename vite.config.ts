@@ -25,8 +25,8 @@ export default defineConfig({
         short_name: 'Taskchute',
         description:
           'タスクシュート方式で時間を追跡する、Google Workspace 連携の個人タスク管理 PWA',
-        theme_color: '#2563eb',
-        background_color: '#ffffff',
+        theme_color: '#191919',
+        background_color: '#191919',
         display: 'standalone',
         start_url: './',
         scope: './',

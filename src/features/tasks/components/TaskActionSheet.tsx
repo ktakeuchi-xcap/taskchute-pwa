@@ -1,0 +1,172 @@
+import { useState, type ReactNode } from 'react';
+import { Pencil, Play, Scale, Square, Tag, Trash2 } from 'lucide-react';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { cn } from '@/lib/utils';
+import { formatJst } from '@/lib/time/jst';
+import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
+import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
+import { EVENT_TONES, eventToneKey } from '@/features/tasks/eventTone';
+import { useEndTask, useStartTask } from '@/features/tasks/hooks/useTaskMutations';
+import { useDeleteWithUndo } from '@/features/tasks/hooks/useDeleteWithUndo';
+import { EditTaskForm } from './EditTaskForm';
+import { SetMeetingCategoryForm } from './SetMeetingCategoryForm';
+import { SetMeetingWorkloadForm } from './SetMeetingWorkloadForm';
+
+type Mode = 'menu' | 'edit' | 'category' | 'workload';
+
+const STATUS_LABEL: Record<TaskStatus, string> = {
+  [TaskStatus.NotStarted]: '未着手',
+  [TaskStatus.InProgress]: '進行中',
+  [TaskStatus.Done]: '完了',
+};
+
+interface TaskActionSheetProps {
+  /** The task to act on; null keeps the sheet closed. */
+  task: Task | null;
+  onClose: () => void;
+}
+
+/**
+ * Everything you can do to one task, in one place: opened by tapping a
+ * block on the day view or a list row's「…」. Replaces the row of icon
+ * buttons each list row used to carry. Every action calls the same
+ * mutation the old buttons/forms did — only where it's reached from changed.
+ */
+export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
+  const [mode, setMode] = useState<Mode>('menu');
+  const startMutation = useStartTask();
+  const endMutation = useEndTask();
+  const deleteWithUndo = useDeleteWithUndo();
+
+  // Back to the menu whenever a different task is opened (adjusting state
+  // during render rather than in an effect, per React's guidance).
+  const [shownTaskId, setShownTaskId] = useState(task?.taskId);
+  if (shownTaskId !== task?.taskId) {
+    setShownTaskId(task?.taskId);
+    setMode('menu');
+  }
+
+  if (!task) return null;
+
+  const isMeeting = task.source === TaskSource.Meeting;
+  const isAllDay = isAllDayMeeting(task);
+  const tone = EVENT_TONES[eventToneKey(task)];
+  const when = isAllDay
+    ? '終日'
+    : `${formatJst(task.scheduledStartTime, 'M/d HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}・${task.estimateMinutes}分`;
+
+  const title = (
+    <span className="flex items-start gap-2">
+      <span aria-hidden className="mt-0.5 h-4 w-[3.5px] flex-shrink-0 rounded-sm" style={{ background: tone.bar }} />
+      <span className="min-w-0">
+        <span className="block break-words">{task.taskName}</span>
+        <span className="mt-0.5 block text-[11px] font-normal tabular-nums text-muted-foreground">
+          {isMeeting ? '会議' : STATUS_LABEL[task.status]}・{when}
+          {task.category ? `・${task.category}` : ''}
+          {!task.countsTowardWorkload ? '・工数対象外' : ''}
+        </span>
+      </span>
+    </span>
+  );
+
+  return (
+    <BottomSheet open onClose={onClose} title={title}>
+      {mode === 'edit' ? (
+        <EditTaskForm task={task} onCancel={() => setMode('menu')} onSaved={onClose} />
+      ) : mode === 'category' ? (
+        <SetMeetingCategoryForm task={task} onCancel={() => setMode('menu')} onSaved={onClose} />
+      ) : mode === 'workload' ? (
+        <SetMeetingWorkloadForm task={task} onCancel={() => setMode('menu')} onSaved={onClose} />
+      ) : (
+        <div className="flex flex-col">
+          {!isMeeting && task.status === TaskStatus.NotStarted ? (
+            <SheetAction
+              icon={<Play className="h-4 w-4" />}
+              label="開始"
+              onClick={() => {
+                startMutation.mutate(task.taskId);
+                onClose();
+              }}
+            />
+          ) : null}
+          {!isMeeting && task.status === TaskStatus.InProgress ? (
+            <SheetAction
+              icon={<Square className="h-4 w-4" />}
+              label="終了"
+              onClick={() => {
+                endMutation.mutate(task.taskId);
+                onClose();
+              }}
+            />
+          ) : null}
+          {!isMeeting ? (
+            <SheetAction
+              icon={<Pencil className="h-4 w-4" />}
+              label="編集（名前・見積・日時・案件）"
+              onClick={() => setMode('edit')}
+            />
+          ) : null}
+          {isMeeting ? (
+            <SheetAction
+              icon={<Tag className="h-4 w-4" />}
+              label="案件を設定"
+              onClick={() => setMode('category')}
+            />
+          ) : null}
+          {isMeeting && !isAllDay ? (
+            <SheetAction
+              icon={<Scale className="h-4 w-4" />}
+              label="工数に計上する・しない"
+              onClick={() => setMode('workload')}
+            />
+          ) : null}
+          {!isMeeting ? (
+            <>
+              <div className="my-1 border-t border-border" />
+              <SheetAction
+                icon={<Trash2 className="h-4 w-4" />}
+                label="削除"
+                destructive
+                onClick={() => {
+                  deleteWithUndo(task);
+                  onClose();
+                }}
+              />
+            </>
+          ) : null}
+          {isMeeting ? (
+            <p className="px-1 pt-2 text-[11px] text-muted-foreground">
+              会議はカレンダーの予定どおりに自動で開始・終了します
+            </p>
+          ) : null}
+        </div>
+      )}
+    </BottomSheet>
+  );
+}
+
+function SheetAction({
+  icon,
+  label,
+  onClick,
+  destructive = false,
+}: {
+  icon: ReactNode;
+  label: string;
+  onClick: () => void;
+  destructive?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex h-11 items-center gap-3 rounded-md px-2 text-left text-[13px] hover:bg-accent',
+        destructive ? 'text-[#df6057]' : 'text-[#ececec]',
+      )}
+    >
+      <span className={destructive ? 'text-[#df6057]' : 'text-muted-foreground'}>{icon}</span>
+      {label}
+    </button>
+  );
+}

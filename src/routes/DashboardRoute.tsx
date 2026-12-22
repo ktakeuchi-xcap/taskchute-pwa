@@ -169,7 +169,6 @@ export function DashboardRoute() {
 
   return (
     <div className="space-y-3 p-4">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">実績</h2>
 
       {/* 今日の進捗 */}
       <button

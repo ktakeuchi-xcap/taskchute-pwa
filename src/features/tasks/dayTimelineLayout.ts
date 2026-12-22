@@ -14,7 +14,7 @@ export interface PositionedTask {
 }
 
 // A very short task would render as a sliver too thin to read — enforce a
-// minimum visible height, same idea as DailyWorkloadGauge's MIN_VISIBLE_PCT.
+// minimum visible height so a very short task still shows up as a block.
 const MIN_BLOCK_HEIGHT_PX = 18;
 
 /**
@@ -31,7 +31,11 @@ const MIN_BLOCK_HEIGHT_PX = 18;
  * (e.g. 10:00–11:00 then 11:00–12:00) land in different clusters and each
  * keep the full width, matching how calendar apps usually read.
  */
-export function layoutDayTimeline(tasks: Task[], hourHeightPx: number): PositionedTask[] {
+export function layoutDayTimeline(
+  tasks: Task[],
+  hourHeightPx: number,
+  minBlockHeightPx: number = MIN_BLOCK_HEIGHT_PX,
+): PositionedTask[] {
   const items = tasks
     .map((task) => {
       const start = jstMinutesOfDay(task.scheduledStartTime);
@@ -65,7 +69,7 @@ export function layoutDayTimeline(tasks: Task[], hourHeightPx: number): Position
       positioned.push({
         task: item.task,
         top: (item.start / 60) * hourHeightPx,
-        height: Math.max(MIN_BLOCK_HEIGHT_PX, ((item.end - item.start) / 60) * hourHeightPx),
+        height: Math.max(minBlockHeightPx, ((item.end - item.start) / 60) * hourHeightPx),
         column,
         totalColumns: -1, // filled in below once the cluster's column count is known
       });

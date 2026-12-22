@@ -15,7 +15,14 @@ function defaultStartTime(): string {
   return toDatetimeLocalValue(ceilToNext15Minutes(new Date()));
 }
 
-export function AddTaskForm() {
+const ESTIMATE_CHIPS = [15, 30, 45, 60] as const;
+
+interface AddTaskFormProps {
+  /** Called after the task was added (e.g. to close the bottom sheet). */
+  onAdded?: () => void;
+}
+
+export function AddTaskForm({ onAdded }: AddTaskFormProps = {}) {
   const [name, setName] = useState('');
   const [minutes, setMinutes] = useState('30');
   const [category, setCategory] = useState('');
@@ -55,6 +62,7 @@ export function AddTaskForm() {
       setMinutes('30');
       setStartTime(defaultStartTime());
       setCountsTowardWorkload(true);
+      onAdded?.();
     } catch (err) {
       setServerError(err instanceof Error ? err.message : String(err));
     }
@@ -95,6 +103,25 @@ export function AddTaskForm() {
             placeholder="30"
             required
           />
+          <div className="flex gap-1" role="group" aria-label="見積の候補">
+            {ESTIMATE_CHIPS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMinutes(String(m))}
+                aria-pressed={minutes === String(m)}
+                className={
+                  'relative h-[27px] flex-1 rounded-md border text-[12px] tabular-nums transition-colors ' +
+                  "before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] " +
+                  (minutes === String(m)
+                    ? 'border-[#4a4a4a] bg-[#3a3a3a] text-[#e6e6e6]'
+                    : 'border-[#303030] bg-[#262626] text-[#a3a3a3]')
+                }
+              >
+                {m}
+              </button>
+            ))}
+          </div>
           {fieldErrors.estimateMinutes ? (
             <p className="text-xs text-destructive">{fieldErrors.estimateMinutes}</p>
           ) : null}
@@ -152,7 +179,7 @@ export function AddTaskForm() {
         </div>
       ) : null}
       {mutation.isSuccess && !mutation.isPending ? (
-        <div className="rounded-md border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-800">
+        <div className="rounded-md border border-[#6fae7b]/40 bg-[#334837] p-2 text-xs text-[#defee5]">
           タスクを追加しました ✓
         </div>
       ) : null}
