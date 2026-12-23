@@ -323,6 +323,53 @@ describe('syncMeetingsToSheet', () => {
     expect(sheets.deletedRows).toHaveLength(0);
   });
 
+  it('never adds a working-location (勤務場所) entry as a meeting', async () => {
+    const sheets = mockSheets([HEADER]);
+    const calendar = mockCalendar([baseEvent({ eventType: 'workingLocation' })]);
+    const result = await syncMeetingsToSheet({
+      sheets,
+      calendar,
+      spreadsheetId: 'sid',
+      meetingCalendarId: 'me@example.com',
+    });
+    expect(result.addedCount).toBe(0);
+  });
+
+  it('removes rows of working-location entries, even more than the vanished-rows cap', async () => {
+    const start = new Date('2026-07-09T09:00:00+09:00');
+    const end = new Date('2026-07-09T18:00:00+09:00');
+    const row = (i: number) => [
+      `tid-${i}`,
+      'オフィス',
+      '',
+      540,
+      dateToSheetSerial(start),
+      dateToSheetSerial(end),
+      '',
+      '',
+      'Not Started',
+      `wl-${i}`,
+      'Meeting',
+    ];
+    const rows = Array.from({ length: 20 }, (_, i) => row(i));
+    const sheets = mockSheets([HEADER, ...rows]);
+    const calendar = mockCalendar(
+      rows.map((_, i) =>
+        baseEvent({ id: `wl-${i}`, summary: 'オフィス', start, end, eventType: 'workingLocation' }),
+      ),
+    );
+    const result = await syncMeetingsToSheet({
+      sheets,
+      calendar,
+      spreadsheetId: 'sid',
+      meetingCalendarId: 'me@example.com',
+      now: () => new Date('2026-07-09T08:00:00+09:00'),
+    });
+    expect(result.deletedCount).toBe(20);
+    expect(result.deletionsSkippedForSafety).toBe(0);
+    expect(result.updatedCount).toBe(0);
+  });
+
   it('never calls patch or delete on the calendar client', async () => {
     const sheets = mockSheets([
       HEADER,

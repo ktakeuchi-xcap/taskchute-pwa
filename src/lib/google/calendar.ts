@@ -22,6 +22,13 @@ export interface CalendarEvent {
   selfResponseStatus: string | null;
   /** Points to the master event's id for one instance of a recurring series; null for a standalone event. */
   recurringEventId: string | null;
+  /** Google's kind of event: 'default', 'workingLocation', 'outOfOffice', 'focusTime', … */
+  eventType?: string;
+}
+
+/** A 勤務場所 (working location) entry: not a meeting, never on the timeline or in workload. */
+export function isWorkingLocation(ev: Pick<CalendarEvent, 'eventType'>): boolean {
+  return ev.eventType === 'workingLocation';
 }
 
 export interface CalendarEventInput {
@@ -53,6 +60,7 @@ interface ApiEvent {
   colorId?: string;
   attendees?: Array<{ self?: boolean; responseStatus?: string }>;
   recurringEventId?: string;
+  eventType?: string;
 }
 
 function toEvent(raw: ApiEvent): CalendarEvent {
@@ -68,6 +76,7 @@ function toEvent(raw: ApiEvent): CalendarEvent {
     isAllDay: raw.start.dateTime === undefined,
     selfResponseStatus: raw.attendees?.find((a) => a.self)?.responseStatus ?? null,
     recurringEventId: raw.recurringEventId ?? null,
+    eventType: raw.eventType ?? 'default',
   };
 }
 

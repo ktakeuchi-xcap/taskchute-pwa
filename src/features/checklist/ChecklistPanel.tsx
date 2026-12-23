@@ -269,18 +269,10 @@ export function ChecklistPanel() {
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleOpen]);
 
+  // Opened and closed with the L key or the header button only (Esc doesn't close it).
   useEffect(() => {
-    if (!open) return;
-    inputRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      // Esc inside a field only leaves the field (handled there).
-      if (isTyping(e.target)) return;
-      setOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, setOpen]);
+    if (open) inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   return (
     <aside
@@ -345,10 +337,11 @@ export function ChecklistPanel() {
           onKeyDown={(e) => {
             // Enter that confirms an IME conversion must not add the item.
             if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault();
-            if (e.key === 'Escape') {
+            // Esc clears what was typed, then leaves the field; the panel stays open.
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
               e.preventDefault();
               if (draft) setDraft('');
-              else setOpen(false);
+              else e.currentTarget.blur();
             }
           }}
           enterKeyHint="done"

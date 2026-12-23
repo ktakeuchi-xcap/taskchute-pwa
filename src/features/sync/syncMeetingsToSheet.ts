@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns';
-import type { CalendarClient, CalendarEvent } from '@/lib/google/calendar';
+import { isWorkingLocation, type CalendarClient, type CalendarEvent } from '@/lib/google/calendar';
+import { rememberWorkingLocations } from './workingLocations';
 import type { SheetsClient, ValueRange } from '@/lib/google/sheets';
 import { TASKDB_HEADERS, TASKDB_SHEET, buildHeaderIndex } from '@/features/tasks/api/headers';
 import { buildTaskRow, parseTaskDbRows } from '@/features/tasks/api/serializers';
@@ -195,7 +196,12 @@ export async function syncMeetingsToSheet(deps: SyncMeetingsDeps): Promise<SyncM
   const workloadRuleBySeriesId = new Map(workloadRules.map((r) => [r.recurringEventId, r]));
 
   const byEventId = new Map(meetingTasks.map((t) => [t.task.calendarEventId, t]));
-  const qualifyingEvents = events.filter((e) => !isDeclinedBySelf(e));
+  // 勤務場所 (working location) entries are not meetings: never added, and
+  // rows added before they were told apart are removed (below).
+  const workingLocations = events.filter(isWorkingLocation);
+  rememberWorkingLocations(workingLocations);
+  const workingLocationIds = new Set(workingLocations.map((e) => e.id));
+  const qualifyingEvents = events.filter((e) => !isDeclinedBySelf(e) && !isWorkingLocation(e));
   const qualifyingEventIds = new Set(qualifyingEvents.map((e) => e.id));
 
   const cellRange = (col0Based: number, row: number) =>
@@ -281,19 +287,33 @@ export async function syncMeetingsToSheet(deps: SyncMeetingsDeps): Promise<SyncM
   // is removed from TaskDB — same false-positive guard as
   // syncCalendarToSheet: a task scheduled further out just won't appear in
   // `events` regardless of whether its Calendar event still exists.
-  const rowsToDelete = meetingTasks
-    .filter((t) => t.task.calendarEventId && !qualifyingEventIds.has(t.task.calendarEventId))
+  const vanishedRows = meetingTasks
+    .filter(
+      (t) =>
+        t.task.calendarEventId &&
+        !qualifyingEventIds.has(t.task.calendarEventId) &&
+        !workingLocationIds.has(t.task.calendarEventId),
+    )
     .filter((t) => {
       const occursAt = t.task.scheduledStartTime.getTime();
       return occursAt >= windowStart.getTime() && occursAt <= windowEnd.getTime();
     })
     .map((t) => t.rowNumber);
+  // Rows of working-location entries: each matched to an event Google itself
+  // reports as one, so not subject to the vanished-rows safety cap.
+  const workingLocationRows = meetingTasks
+    .filter((t) => workingLocationIds.has(t.task.calendarEventId))
+    .map((t) => t.rowNumber);
 
   let deletedCount = 0;
   let deletionsSkippedForSafety = 0;
-  if (rowsToDelete.length > MAX_SAFE_VANISHED_DELETE) {
-    deletionsSkippedForSafety = rowsToDelete.length;
-  } else if (rowsToDelete.length > 0) {
+  const rowsToDelete = [...workingLocationRows];
+  if (vanishedRows.length > MAX_SAFE_VANISHED_DELETE) {
+    deletionsSkippedForSafety = vanishedRows.length;
+  } else {
+    rowsToDelete.push(...vanishedRows);
+  }
+  if (rowsToDelete.length > 0) {
     const sheetsMeta = await sheets.getSheetMetadata(spreadsheetId);
     const taskDbSheet = sheetsMeta.find((s) => s.title === TASKDB_SHEET);
     if (taskDbSheet) {
