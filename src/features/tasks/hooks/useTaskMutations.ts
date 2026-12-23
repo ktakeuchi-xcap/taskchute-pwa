@@ -3,6 +3,12 @@ import type { MeetingCategoryScope, Task, TaskInput } from '@/features/tasks/typ
 import { TaskStatus } from '@/features/tasks/types';
 import { useTaskRepository } from './useTaskRepository';
 import { TASKS_QUERY_KEY, useIsSyncing } from './useTasks';
+import {
+  beginTaskEdit,
+  endTaskEdit,
+  hasNewerTaskEdit,
+  pendingTaskEditCount,
+} from '@/features/tasks/pendingEdits';
 
 interface OptimisticContext {
   previous: Task[] | undefined;
@@ -68,43 +74,64 @@ export function useStartTask() {
   });
 }
 
+interface UpdateContext {
+  /** This task as it was before the edit (only it is restored on failure). */
+  before: Task | undefined;
+  ticket: number;
+}
+
+/**
+ * Several of these can run at once (moving several selected tasks): each
+ * registers its edit as pending (pendingEdits.ts) so a read landing before
+ * the others are written doesn't move those back, a failure restores only
+ * its own task, and the re-read waits until the last one has settled.
+ */
 export function useUpdateTask() {
   const repo = useTaskRepository();
   const qc = useQueryClient();
   const isSyncing = useIsSyncing();
-  return useMutation<Task, Error, { taskId: string; input: TaskInput }, OptimisticContext>({
+  return useMutation<Task, Error, { taskId: string; input: TaskInput }, UpdateContext>({
     mutationFn: async ({ taskId, input }) => {
       if (!repo) throw new Error('repository unavailable');
       return repo.updateTask(taskId, input);
     },
     onMutate: async ({ taskId, input }) => {
+      const before = qc.getQueryData<Task[]>(TASKS_QUERY_KEY)?.find((t) => t.taskId === taskId);
+      const start = input.startTime ?? before?.scheduledStartTime;
+      const patch: Partial<Task> = {
+        taskName: input.taskName,
+        category: input.category ?? null,
+        estimateMinutes: input.estimateMinutes,
+        ...(start
+          ? {
+              scheduledStartTime: start,
+              scheduledEndTime: new Date(start.getTime() + input.estimateMinutes * 60_000),
+            }
+          : {}),
+        ...(input.countsTowardWorkload !== undefined
+          ? { countsTowardWorkload: input.countsTowardWorkload }
+          : {}),
+      };
+      // Registered before any await so a read finishing meanwhile already keeps it.
+      const ticket = beginTaskEdit(taskId, patch);
       await qc.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previous = qc.getQueryData<Task[]>(TASKS_QUERY_KEY);
       qc.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
-        (old ?? []).map((t) =>
-          t.taskId === taskId
-            ? {
-                ...t,
-                taskName: input.taskName,
-                category: input.category ?? null,
-                estimateMinutes: input.estimateMinutes,
-                scheduledStartTime: input.startTime ?? t.scheduledStartTime,
-                scheduledEndTime: new Date(
-                  (input.startTime ?? t.scheduledStartTime).getTime() +
-                    input.estimateMinutes * 60_000,
-                ),
-                countsTowardWorkload: input.countsTowardWorkload ?? t.countsTowardWorkload,
-              }
-            : t,
-        ),
+        (old ?? []).map((t) => (t.taskId === taskId ? { ...t, ...patch } : t)),
       );
-      return { previous };
+      return { before, ticket };
     },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) qc.setQueryData(TASKS_QUERY_KEY, ctx.previous);
+    onError: (_err, { taskId }, ctx) => {
+      const before = ctx?.before;
+      if (!before || hasNewerTaskEdit(taskId, ctx.ticket)) return;
+      qc.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
+        (old ?? []).map((t) => (t.taskId === taskId ? before : t)),
+      );
     },
-    onSettled: () => {
-      if (!isSyncing) qc.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+    onSettled: (_data, _err, { taskId }, ctx) => {
+      if (ctx) endTaskEdit(taskId, ctx.ticket);
+      if (!isSyncing && pendingTaskEditCount() === 0) {
+        qc.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+      }
     },
   });
 }

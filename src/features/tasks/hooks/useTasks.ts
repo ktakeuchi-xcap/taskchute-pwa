@@ -2,6 +2,7 @@ import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TaskSource, type Task } from '@/features/tasks/types';
 import { SYNC_MUTATION_KEY } from '@/features/sync/syncMutationKey';
 import { useTaskRepository } from './useTaskRepository';
+import { withPendingTaskEdits } from '@/features/tasks/pendingEdits';
 
 export const TASKS_QUERY_KEY = ['tasks'] as const;
 
@@ -73,7 +74,8 @@ export function useTasks() {
       if (!repo) throw new Error('repository unavailable');
       const fresh = await repo.listTasks();
       const previous = qc.getQueryData<Task[]>(TASKS_QUERY_KEY);
-      return reconcileMeetingFlicker(fresh, previous, meetingMissStreaks);
+      // Edits still being written stay as the user left them (pendingEdits.ts).
+      return withPendingTaskEdits(reconcileMeetingFlicker(fresh, previous, meetingMissStreaks));
     },
     enabled: !!repo,
     refetchInterval: isSyncing ? false : 30_000,
