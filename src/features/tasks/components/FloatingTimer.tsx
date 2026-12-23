@@ -37,7 +37,9 @@ export function FloatingTimer() {
         className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-[10px] border border-[#303030] bg-[#252525] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
         style={{
           bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 72}px)`,
-          right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+          right: wide
+            ? 'calc(16px + var(--panel-right, 0px))'
+            : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
         }}
       >
         <Timer className="h-[18px] w-[18px] text-[#e8b931]" />
@@ -55,7 +57,9 @@ export function FloatingTimer() {
       className="fixed z-30 flex w-60 flex-col gap-1.5"
       style={{
         bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 72}px)`,
-        right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+        right: wide
+          ? 'calc(16px + var(--panel-right, 0px))'
+          : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
       }}
     >
       {currentItems.map((item, i) => (
