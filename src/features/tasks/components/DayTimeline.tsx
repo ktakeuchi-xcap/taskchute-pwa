@@ -51,7 +51,7 @@ interface DayTimelineProps {
   overlay?: ReactNode;
   /** Shows the "JST ・ 火 [22]" row above the 終日 row (the 今日 tab; 予定 has its own week strip). */
   showDayHeader?: boolean;
-  /** Enables Delete / Backspace (and the bar's 削除) for several selected tasks. */
+  /** Enables Delete / Backspace (⌘ too; and the bar's 削除) for the selected task(s). */
   onDeleteTasks?: (tasks: Task[]) => void;
 }
 
@@ -166,7 +166,7 @@ interface Swipe {
  * - Shift + drag on empty grid draws a rectangle that selects every block it
  *   touches (holding Shift shows a hint at the bottom); Shift + click adds
  *   or removes one. Several selected move together when one is dragged,
- *   and Delete / Backspace removes the own tasks among them (with undo).
+ *   and Delete / Backspace removes the own tasks and editable calendar events among them (with undo).
  * Meetings follow their calendar and are never moved or resized here.
  * Done tasks with a recorded start / end are drawn at those actual times
  * (and so are not dragged — that would change the plan, not what ran).
@@ -214,6 +214,14 @@ export function DayTimeline({
   };
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [shiftHeld, setShiftHeld] = useState(false);
+  // A short line where the selection bar sits (e.g. why Delete did nothing).
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const flashNotice = (text: string) => {
+    setNotice(text);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2500);
+  };
   const previewRef = useRef<Preview | null>(null);
   const showPreview = (p: Preview | null) => {
     previewRef.current = p;
@@ -240,16 +248,33 @@ export function DayTimeline({
       (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
     const onDown = (e: KeyboardEvent) => {
       if (e.key === 'Shift' && !isTyping(e.target)) setShiftHeld(true);
+      if (isTyping(e.target)) return;
       const ids = multiRef.current;
-      if (ids.size < 2 || isTyping(e.target)) return;
-      if (e.key === 'Escape') {
-        setMulti(new Set());
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && onDeleteTasks) {
-        e.preventDefault();
-        const own = deletableOf(tasks, ids);
-        if (own.length > 0) onDeleteTasks(own);
-        setMulti(new Set());
+      const isDelete = e.key === 'Delete' || e.key === 'Backspace'; // ⌘ + Backspace too
+      if (ids.size >= 2) {
+        if (e.key === 'Escape') {
+          setMulti(new Set());
+        } else if (isDelete && onDeleteTasks) {
+          e.preventDefault();
+          const own = deletableOf(tasks, ids);
+          if (own.length > 0) onDeleteTasks(own);
+          else flashNotice('選択した予定は削除できません（閲覧のみ・会議カレンダー）');
+          setMulti(new Set());
+        }
+        return;
       }
+      // One selected (its detail card open): Delete / Backspace removes it too,
+      // unless a modal (new task sheet etc.) is over the timeline.
+      if (!isDelete || !onDeleteTasks || !selectedTaskId) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      e.preventDefault();
+      const own = deletableOf(tasks, new Set([selectedTaskId]));
+      if (own.length === 0) {
+        flashNotice('この予定は削除できません（閲覧のみ・会議カレンダー）');
+        return;
+      }
+      onDeleteTasks(own);
+      onSelectGiven?.(null, null);
     };
     const onUp = (e: KeyboardEvent) => {
       if (e.key === 'Shift') setShiftHeld(false);
@@ -263,7 +288,7 @@ export function DayTimeline({
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', reset);
     };
-  }, [tasks, onDeleteTasks]);
+  }, [tasks, onDeleteTasks, selectedTaskId, onSelectGiven]);
 
   const n = dates.length;
   const peek = onShiftDays ? 1 : 0;
@@ -480,6 +505,7 @@ export function DayTimeline({
     task: Task,
     renderCol: number,
   ) => {
+    if (e.button === 0) releaseTextFocus();
     if (e.button !== 0 || e.shiftKey || !isEditable(task, renderCol)) return;
     // Mouse: no text selection / native drag while dragging a block.
     if (e.pointerType === 'mouse') e.preventDefault();
@@ -512,6 +538,7 @@ export function DayTimeline({
   const handleColumnPointerDown = (e: React.PointerEvent<HTMLElement>, renderCol: number) => {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('[data-block]')) return; // a block handles its own
+    releaseTextFocus();
     const col = renderCol - peek;
     if (col < 0 || col >= n) return;
     if (e.shiftKey && e.pointerType === 'mouse') {
@@ -1044,6 +1071,14 @@ export function DayTimeline({
             解除
           </button>
         </div>
+      ) : notice ? (
+        <div
+          role="status"
+          className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2 rounded-md border border-[#333333] bg-[#252525] px-3 py-1 text-[11px] text-[#d4d4d4] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
+          style={{ bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 12}px)` }}
+        >
+          {notice}
+        </div>
       ) : shiftHeld ? (
         <div
           role="status"
@@ -1057,9 +1092,32 @@ export function DayTimeline({
   );
 }
 
-/** Of several selected, the ones Delete removes: own tasks (not calendar events). */
+/**
+ * A press on the timeline leaves a text field elsewhere (the checklist's
+ * input, the detail panel's title). Its preventDefault would otherwise keep
+ * the caret there, and Delete / Backspace on a selection would only edit
+ * that field.
+ */
+function releaseTextFocus(): void {
+  const el = document.activeElement;
+  if (
+    el instanceof HTMLElement &&
+    (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+  ) {
+    el.blur();
+  }
+}
+
+/**
+ * Of several selected, the ones Delete removes: own tasks, and events of
+ * other Google calendars the account may edit (not the meeting calendar's,
+ * which TaskDB keeps in step with the meeting calendar).
+ */
 function deletableOf(tasks: Task[], ids: ReadonlySet<string>): Task[] {
-  return tasks.filter((t) => ids.has(t.taskId) && t.source !== TaskSource.Meeting && !t.external);
+  return tasks.filter(
+    (t) =>
+      ids.has(t.taskId) && (t.external ? t.external.writable : t.source !== TaskSource.Meeting),
+  );
 }
 
 /** A slot being drawn / waiting for its form: same gray as a not-started task. */
