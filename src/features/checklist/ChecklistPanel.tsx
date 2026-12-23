@@ -1,13 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, Plus, X } from 'lucide-react';
+import { Check, Eye, EyeOff, GripVertical, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { NAV_HEIGHT_PX } from '@/components/navHeight';
 import {
   flattenTree,
+  heightOf,
   MAX_CHECKLIST_DEPTH,
   useChecklistStore,
   type ChecklistItem,
 } from './checklistStore';
+
+/** A drag in progress: where it started and where the item would land. */
+interface Drag {
+  id: string;
+  pointerId: number;
+  x0: number;
+  y0: number;
+  depth0: number;
+  moved: boolean;
+  /** null while over a place it can't go. */
+  target: { parentId: string | null; beforeId: string | null; depth: number; top: number } | null;
+}
 
 /** Hold this long on a row's box or title to cancel it (× instead of ✓). */
 const LONG_PRESS_MS = 500;
@@ -22,7 +35,9 @@ const isTyping = (el: EventTarget | null) =>
  * The quick checklist, sliding in from the right edge: instant to-dos too
  * small for a task (under the 15-minute floor). Full width on a phone, a
  * 300px side panel on a wide screen that leaves the page usable beside it.
- * L toggles it. Items nest (＋ on a row, or Tab / Shift+Tab while editing);
+ * L toggles it. Items nest (＋ on a row, or Tab / Shift+Tab while editing)
+ * and move by dragging the grip (sideways changes the level) or with
+ * Alt+↑ / Alt+↓ while editing;
  * click the box to check, hold it (or the title) to cancel. Data stays in
  * this browser (checklistStore.ts).
  */
@@ -38,6 +53,10 @@ export function ChecklistPanel() {
   /** The row a child is being typed under. */
   const [addingUnder, setAddingUnder] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const moveTo = useChecklistStore((s) => s.moveTo);
 
   const openCount = items.filter((i) => i.status === 'open').length;
   const closedCount = items.length - openCount;
@@ -60,6 +79,99 @@ export function ChecklistPanel() {
         });
       })()
     : rows;
+
+  // Rows that travel with the dragged one (it and everything below it).
+  const draggedIds = new Set<string>();
+  if (drag) {
+    const start = visible.findIndex((r) => r.item.id === drag.id);
+    if (start >= 0) {
+      draggedIds.add(drag.id);
+      for (
+        let k = start + 1;
+        k < visible.length && visible[k]!.depth > visible[start]!.depth;
+        k++
+      ) {
+        draggedIds.add(visible[k]!.item.id);
+      }
+    }
+  }
+
+  /**
+   * Where a drop at (x, y) puts the item: between the rows around y, at the
+   * level the sideways offset asks for (within what those rows allow).
+   */
+  const targetAt = (d: Drag, x: number, y: number): Drag['target'] => {
+    const list = listRef.current;
+    if (!list) return null;
+    const listTop = list.getBoundingClientRect().top;
+    const cands = visible
+      .filter((r) => !draggedIds.has(r.item.id))
+      .map((r) => {
+        const el = list.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(r.item.id)}"]`);
+        return { ...r, rect: el?.getBoundingClientRect() ?? null };
+      })
+      .filter((r): r is typeof r & { rect: DOMRect } => r.rect !== null);
+    let k = cands.findIndex((c) => y < c.rect.top + c.rect.height / 2);
+    if (k < 0) k = cands.length;
+    const prev = cands[k - 1];
+    const next = cands[k];
+    const below = heightOf(items, d.id);
+    const maxD = Math.min(prev ? prev.depth + 1 : 0, MAX_CHECKLIST_DEPTH - 1 - below);
+    const minD = next ? next.depth : 0;
+    if (maxD < minD) return null;
+    const want = d.depth0 + Math.round((x - d.x0) / INDENT_PX);
+    const depth = Math.min(maxD, Math.max(minD, want));
+    let parentId: string | null = null;
+    if (depth > 0) {
+      for (let j = k - 1; j >= 0; j--) {
+        if (cands[j]!.depth === depth - 1) {
+          parentId = cands[j]!.item.id;
+          break;
+        }
+      }
+    }
+    const beforeId = next && next.depth === depth ? next.item.id : null;
+    const edge = prev ? prev.rect.bottom : (next?.rect.top ?? listTop);
+    return { parentId, beforeId, depth, top: edge - listTop };
+  };
+
+  const startDrag = (e: React.PointerEvent<HTMLElement>, item: ChecklistItem, depth: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // pointer already gone
+    }
+    setDrag({
+      id: item.id,
+      pointerId: e.pointerId,
+      x0: e.clientX,
+      y0: e.clientY,
+      depth0: depth,
+      moved: false,
+      target: null,
+    });
+  };
+  const moveDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const moved = drag.moved || Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 4;
+    if (!moved) return;
+    const scroller = scrollRef.current;
+    if (scroller) {
+      const r = scroller.getBoundingClientRect();
+      if (e.clientY < r.top + 24) scroller.scrollTop -= 6;
+      else if (e.clientY > r.bottom - 24) scroller.scrollTop += 6;
+    }
+    setDrag({ ...drag, moved, target: targetAt(drag, e.clientX, e.clientY) });
+  };
+  const endDrag = (e: React.PointerEvent<HTMLElement>, commit: boolean) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (commit && drag.moved && drag.target) {
+      moveTo(drag.id, drag.target.parentId, drag.target.beforeId);
+    }
+    setDrag(null);
+  };
 
   // L opens / closes the panel from anywhere (not while typing or in a dialog).
   useEffect(() => {
@@ -163,7 +275,7 @@ export function ChecklistPanel() {
         />
       </form>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-4">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-4">
         {items.length === 0 ? (
           <p className="px-3 py-6 text-center text-[11px] leading-5 text-[#6b6b6b]">
             15分未満の小さなことを
@@ -173,12 +285,22 @@ export function ChecklistPanel() {
             長押しでキャンセル
           </p>
         ) : null}
-        <ul>
+        <ul ref={listRef} className="relative">
           {visible.map(({ item, depth }) => (
-            <li key={item.id}>
+            <li
+              key={item.id}
+              data-row-id={item.id}
+              className={cn(draggedIds.has(item.id) && drag?.moved && 'opacity-40')}
+            >
               <Row
                 item={item}
                 depth={depth}
+                grip={{
+                  onPointerDown: (e) => startDrag(e, item, depth),
+                  onPointerMove: moveDrag,
+                  onPointerUp: (e) => endDrag(e, true),
+                  onPointerCancel: (e) => endDrag(e, false),
+                }}
                 onAddChild={
                   depth < MAX_CHECKLIST_DEPTH - 1 ? () => setAddingUnder(item.id) : undefined
                 }
@@ -192,6 +314,13 @@ export function ChecklistPanel() {
               ) : null}
             </li>
           ))}
+          {drag?.moved && drag.target ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute right-1.5 h-[2px] -translate-y-1/2 rounded-full bg-[#2783de]"
+              style={{ top: drag.target.top, left: 6 + drag.target.depth * INDENT_PX + 20 }}
+            />
+          ) : null}
         </ul>
 
         {closedCount > 0 ? (
@@ -250,10 +379,18 @@ function Row({
   item,
   depth,
   onAddChild,
+  grip,
 }: {
   item: ChecklistItem;
   depth: number;
   onAddChild?: () => void;
+  /** Pointer handlers of the drag handle (move / change level). */
+  grip: {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
+    onPointerUp: (e: React.PointerEvent<HTMLElement>) => void;
+    onPointerCancel: (e: React.PointerEvent<HTMLElement>) => void;
+  };
 }) {
   const toggle = useChecklistStore((s) => s.toggle);
   const cancel = useChecklistStore((s) => s.cancel);
@@ -261,6 +398,7 @@ function Row({
   const remove = useChecklistStore((s) => s.remove);
   const indent = useChecklistStore((s) => s.indent);
   const outdent = useChecklistStore((s) => s.outdent);
+  const moveBy = useChecklistStore((s) => s.moveBy);
   const [editing, setEditing] = useState<string | null>(null);
   const press = useLongPress(() => cancel(item.id));
   const done = item.status === 'done';
@@ -311,6 +449,10 @@ function Row({
             } else if (e.key === 'Escape') {
               e.preventDefault();
               setEditing(null);
+            } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+              // Alt+↑ / Alt+↓: one place up / down among its siblings.
+              e.preventDefault();
+              moveBy(item.id, e.key === 'ArrowUp' ? -1 : 1);
             } else if (e.key === 'Tab') {
               // Tab / Shift+Tab: one level in / out (the typed name is kept).
               e.preventDefault();
@@ -358,6 +500,15 @@ function Row({
       >
         <X className="h-3 w-3" />
       </button>
+      <span
+        role="button"
+        aria-label={`「${item.title}」を移動（ドラッグ）`}
+        title="ドラッグで移動（左右で階層を変更）"
+        {...grip}
+        className="flex h-[17px] w-[13px] flex-shrink-0 cursor-grab touch-none items-center justify-center rounded text-[#6b6b6b] hover:bg-[#333333] hover:text-[#d4d4d4] active:cursor-grabbing fine:opacity-0 fine:group-hover:opacity-100"
+      >
+        <GripVertical className="h-3 w-3" />
+      </span>
     </div>
   );
 }

@@ -102,6 +102,51 @@ describe('checklistStore', () => {
     expect(tree()).toEqual(['A', '-C', 'B']);
   });
 
+  it('moves an item with its children to another place and level', () => {
+    s().add('A');
+    s().add('A-1', idOf('A'));
+    s().add('B');
+    s().add('C');
+    // C under A, before A-1
+    s().moveTo(idOf('C'), idOf('A'), idOf('A-1'));
+    expect(tree()).toEqual(['A', '-C', '-A-1', 'B']);
+    // A (with its children) to the end of the top level
+    s().moveTo(idOf('A'), null, null);
+    expect(tree()).toEqual(['B', 'A', '-C', '-A-1']);
+    // never into itself
+    s().moveTo(idOf('A'), idOf('C'), null);
+    expect(tree()).toEqual(['B', 'A', '-C', '-A-1']);
+    // A-1 up to the top level, before B
+    s().moveTo(idOf('A-1'), null, idOf('B'));
+    expect(tree()).toEqual(['A-1', 'B', 'A', '-C']);
+  });
+
+  it('refuses a move past the depth limit', () => {
+    s().add('A');
+    s().add('A-1', idOf('A'));
+    s().add('A-1-1', idOf('A-1'));
+    s().add('B');
+    s().add('B-1', idOf('B'));
+    s().moveTo(idOf('B'), idOf('A-1'), null); // B-1 would land 4 levels deep
+    expect(tree()).toEqual(['A', '-A-1', '--A-1-1', 'B', '-B-1']);
+    s().moveTo(idOf('B-1'), idOf('A-1'), null);
+    expect(tree()).toEqual(['A', '-A-1', '--A-1-1', '--B-1', 'B']);
+  });
+
+  it('steps up and down among siblings', () => {
+    s().add('A');
+    s().add('B');
+    s().add('C');
+    s().moveBy(idOf('C'), -1);
+    expect(tree()).toEqual(['A', 'C', 'B']);
+    s().moveBy(idOf('A'), 1);
+    expect(tree()).toEqual(['C', 'A', 'B']);
+    s().moveBy(idOf('B'), 1);
+    expect(tree()).toEqual(['C', 'A', 'B']);
+    s().moveBy(idOf('C'), -1);
+    expect(tree()).toEqual(['C', 'A', 'B']);
+  });
+
   it('clears done / cancelled items with what is below them', () => {
     s().add('A');
     s().add('B');

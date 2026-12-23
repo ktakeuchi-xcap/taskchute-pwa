@@ -118,7 +118,7 @@ export function depthOf(items: ChecklistItem[], id: string): number {
 }
 
 /** Levels below the item (0 = no children). */
-function heightOf(items: ChecklistItem[], id: string): number {
+export function heightOf(items: ChecklistItem[], id: string): number {
   const kids = items.filter((i) => i.parentId === id);
   return kids.length === 0 ? 0 : 1 + Math.max(...kids.map((k) => heightOf(items, k.id)));
 }
@@ -158,6 +158,14 @@ interface ChecklistState {
   indent: (id: string) => void;
   /** Up one level, right after the old parent (Shift+Tab). */
   outdent: (id: string) => void;
+  /**
+   * Moves the item (with everything below it) under `parentId` (null = top
+   * level), just before sibling `beforeId` or after the last one when null.
+   * No-op if that would put it inside itself or past the depth limit.
+   */
+  moveTo: (id: string, parentId: string | null, beforeId: string | null) => void;
+  /** One place up (-1) or down (+1) among its siblings (Alt+↑ / Alt+↓). */
+  moveBy: (id: string, step: -1 | 1) => void;
   /** Removes the item and everything below it. */
   remove: (id: string) => void;
   /** Removes done / cancelled items (with what is below them). */
@@ -266,6 +274,47 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         if (parentBlock.has(i.id)) at = idx + 1;
       });
       commit([...rest.slice(0, at), ...block, ...rest.slice(at)]);
+    },
+    moveTo: (id, parentId, beforeId) => {
+      const items = get().items;
+      const moving = subtreeIds(items, id);
+      if (!items.some((i) => i.id === id)) return;
+      if (parentId && (moving.has(parentId) || !items.some((i) => i.id === parentId))) return;
+      if (beforeId && moving.has(beforeId)) return;
+      const newDepth = parentId ? depthOf(items, parentId) + 1 : 0;
+      if (newDepth + heightOf(items, id) > MAX_CHECKLIST_DEPTH - 1) return;
+      const rest = items.filter((i) => !moving.has(i.id));
+      const block = items
+        .filter((i) => moving.has(i.id))
+        .map((i) => (i.id === id ? { ...i, parentId } : i));
+      const before = beforeId ? rest.find((i) => i.id === beforeId) : undefined;
+      let at: number;
+      if (before && before.parentId === parentId) {
+        at = rest.indexOf(before);
+      } else if (parentId) {
+        // After the parent's last descendant.
+        const under = subtreeIds(rest, parentId);
+        at = 0;
+        rest.forEach((i, idx) => {
+          if (under.has(i.id)) at = idx + 1;
+        });
+      } else {
+        at = rest.length;
+      }
+      commit([...rest.slice(0, at), ...block, ...rest.slice(at)]);
+    },
+    moveBy: (id, step) => {
+      const items = get().items;
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      const siblings = items.filter((i) => i.parentId === item.parentId);
+      const k = siblings.indexOf(item);
+      if (step < 0) {
+        const prev = siblings[k - 1];
+        if (prev) get().moveTo(id, item.parentId, prev.id);
+      } else if (k < siblings.length - 1) {
+        get().moveTo(id, item.parentId, siblings[k + 2]?.id ?? null);
+      }
     },
     remove: (id) => {
       const gone = subtreeIds(get().items, id);
