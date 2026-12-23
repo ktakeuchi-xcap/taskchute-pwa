@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { ListChecks, Plus, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUIStore, type Tab } from '@/store/uiStore';
 import { formatJst } from '@/lib/time/jst';
@@ -10,6 +10,8 @@ import { AddSheet } from '@/components/AddSheet';
 import { UndoDeleteToast } from '@/features/tasks/components/UndoDeleteToast';
 import { useIsWide } from '@/hooks/useIsWide';
 import { NAV_HEIGHT_PX } from '@/components/navHeight';
+import { ChecklistPanel } from '@/features/checklist/ChecklistPanel';
+import { CHECKLIST_PANEL_PX, useChecklistStore } from '@/features/checklist/checklistStore';
 
 const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'today', label: '今日' },
@@ -28,6 +30,9 @@ export function AppShell({ children }: AppShellProps) {
   const setTab = useUIStore((s) => s.setTab);
   const setAddSheetOpen = useUIStore((s) => s.setAddSheetOpen);
   const sync = useAutoSync();
+  const checklistOpen = useChecklistStore((s) => s.open);
+  const toggleChecklist = useChecklistStore((s) => s.toggleOpen);
+  const checklistLeft = useChecklistStore((s) => s.items.filter((i) => !i.done).length);
   // State setters double as ref callbacks so the slots re-render the tab's
   // portals once the header elements exist.
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
@@ -63,7 +68,17 @@ export function AppShell({ children }: AppShellProps) {
   const pageTitle = TABS.find((t) => t.id === currentTab)?.label ?? '';
 
   return (
-    <div className="min-h-dvh w-full bg-background">
+    <div
+      className="min-h-dvh w-full bg-background transition-[padding] duration-200 ease-out"
+      // On a wide screen the open checklist takes the right edge and the page
+      // narrows beside it (fixed buttons follow via --panel-right).
+      style={
+        {
+          '--panel-right': wide && checklistOpen ? `${CHECKLIST_PANEL_PX}px` : '0px',
+          paddingRight: 'var(--panel-right)',
+        } as React.CSSProperties
+      }
+    >
       <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-background md:max-w-none">
         <header
           className="sticky top-0 z-20 bg-background"
@@ -71,6 +86,28 @@ export function AppShell({ children }: AppShellProps) {
         >
           <div className="flex h-10 items-center justify-end pr-1.5">
             <div ref={setActionsEl} className="flex items-center" />
+            <button
+              type="button"
+              onClick={toggleChecklist}
+              aria-label={`チェックリスト（未完了${checklistLeft}件）`}
+              aria-expanded={checklistOpen}
+              title="チェックリスト"
+              className="flex h-11 w-10 items-center justify-center"
+            >
+              <span
+                className={cn(
+                  'relative flex h-[27px] w-7 items-center justify-center rounded-md border border-[#303030] text-[#a3a3a3]',
+                  checklistOpen ? 'bg-[#3a3a3a] text-[#d4d4d4]' : 'bg-[#262626]',
+                )}
+              >
+                <ListChecks className="h-[14px] w-[14px]" />
+                {checklistLeft > 0 ? (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-[#4a4a4a] px-[3px] text-[8.5px] font-semibold tabular-nums leading-none text-[#ececec]">
+                    {checklistLeft}
+                  </span>
+                ) : null}
+              </span>
+            </button>
             <button
               type="button"
               onClick={runSync}
@@ -115,7 +152,9 @@ export function AppShell({ children }: AppShellProps) {
           className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-[10px] border border-[#303030] bg-[#262626] text-[#d4d4d4] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
           style={{
             bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 16}px)`,
-            right: wide ? '16px' : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
+            right: wide
+              ? 'calc(16px + var(--panel-right, 0px))'
+              : 'max(12px, calc((100vw - 480px) / 2 + 12px))',
           }}
         >
           <Plus className="h-[18px] w-[18px]" />
@@ -147,6 +186,7 @@ export function AppShell({ children }: AppShellProps) {
         </nav>
 
         <AddSheet />
+        <ChecklistPanel />
         <UndoDeleteToast />
       </div>
     </div>
