@@ -8,6 +8,7 @@ import { createTaskRepository } from '@/features/tasks/api/taskRepository';
 import { env } from '@/lib/env';
 import { syncCalendarToSheet } from './syncCalendarToSheet';
 import { syncMeetingsToSheet } from './syncMeetingsToSheet';
+import { withoutWorkingLocations } from './workingLocations';
 import { syncWaitingFromTasks } from './syncWaitingFromTasks';
 import { releaseSyncLock, tryAcquireSyncLock } from './syncLock';
 import { TASKS_QUERY_KEY } from '@/features/tasks/hooks/useTasks';
@@ -163,7 +164,7 @@ export function useSync() {
           // capture it — this becomes the new cache value directly (see
           // onSuccess), not just a trigger for yet another independently-
           // timed read.
-          const finalTasks = await deps.taskRepository.listTasks();
+          const finalTasks = withoutWorkingLocations(await deps.taskRepository.listTasks());
 
           return {
             tasksUpdated: cal.updatedCount,

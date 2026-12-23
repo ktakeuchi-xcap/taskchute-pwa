@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns';
 import { isWorkingLocation, type CalendarClient, type CalendarEvent } from '@/lib/google/calendar';
+import { rememberWorkingLocations } from './workingLocations';
 import type { SheetsClient, ValueRange } from '@/lib/google/sheets';
 import { TASKDB_HEADERS, TASKDB_SHEET, buildHeaderIndex } from '@/features/tasks/api/headers';
 import { buildTaskRow, parseTaskDbRows } from '@/features/tasks/api/serializers';
@@ -197,7 +198,9 @@ export async function syncMeetingsToSheet(deps: SyncMeetingsDeps): Promise<SyncM
   const byEventId = new Map(meetingTasks.map((t) => [t.task.calendarEventId, t]));
   // 勤務場所 (working location) entries are not meetings: never added, and
   // rows added before they were told apart are removed (below).
-  const workingLocationIds = new Set(events.filter(isWorkingLocation).map((e) => e.id));
+  const workingLocations = events.filter(isWorkingLocation);
+  rememberWorkingLocations(workingLocations);
+  const workingLocationIds = new Set(workingLocations.map((e) => e.id));
   const qualifyingEvents = events.filter((e) => !isDeclinedBySelf(e) && !isWorkingLocation(e));
   const qualifyingEventIds = new Set(qualifyingEvents.map((e) => e.id));
 
