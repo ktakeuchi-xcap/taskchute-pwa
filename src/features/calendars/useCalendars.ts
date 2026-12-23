@@ -5,7 +5,7 @@ import { externalDeleteKey } from './useDeleteExternalEvent';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/useAuth';
 import { fetchCalendarList, type CalendarListEntry } from '@/lib/google/calendarList';
-import { createCalendarClient, type CalendarEvent } from '@/lib/google/calendar';
+import { createCalendarClient, isWorkingLocation, type CalendarEvent } from '@/lib/google/calendar';
 import { GoogleApiError } from '@/lib/google/errors';
 import { env } from '@/lib/env';
 import { addDays, formatJst, jstDate, startOfJstWeek } from '@/lib/time/jst';
@@ -152,7 +152,7 @@ export function useDisplayTasks(ownTasks: Task[], dates: Date[], now: Date): Tas
     const external = shown.flatMap((c, i) =>
       (results[i]?.data ?? [])
         // Declined invitations stay off the day, as for the meeting calendar.
-        .filter((ev) => ev.selfResponseStatus !== 'declined')
+        .filter((ev) => ev.selfResponseStatus !== 'declined' && !isWorkingLocation(ev))
         // Deleted, still undoable: off the day until the undo window ends.
         .filter((ev) => !pendingIds.has(externalDeleteKey(c.id, ev.id)))
         .flatMap((ev) => toDisplayTasks(ev, c, now)),

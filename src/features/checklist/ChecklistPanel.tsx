@@ -269,18 +269,10 @@ export function ChecklistPanel() {
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleOpen]);
 
+  // Opened and closed with the L key or the header button only (Esc doesn't close it).
   useEffect(() => {
-    if (!open) return;
-    inputRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      // Esc inside a field only leaves the field (handled there).
-      if (isTyping(e.target)) return;
-      setOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, setOpen]);
+    if (open) inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   return (
     <aside
