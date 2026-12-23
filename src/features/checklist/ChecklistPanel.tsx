@@ -337,10 +337,11 @@ export function ChecklistPanel() {
           onKeyDown={(e) => {
             // Enter that confirms an IME conversion must not add the item.
             if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault();
-            if (e.key === 'Escape') {
+            // Esc clears what was typed, then leaves the field; the panel stays open.
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
               e.preventDefault();
               if (draft) setDraft('');
-              else setOpen(false);
+              else e.currentTarget.blur();
             }
           }}
           enterKeyHint="done"
