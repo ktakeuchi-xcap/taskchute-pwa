@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/useAuth';
 import { createCalendarClient, type CalendarEvent } from '@/lib/google/calendar';
 import type { Task } from '@/features/tasks/types';
+import { beginEventEdit, endEventEdit, pendingEventEditCount } from '@/features/tasks/pendingEdits';
 
 export interface ExternalEventPatch {
   summary?: string;
@@ -21,7 +22,7 @@ export function useUpdateExternalEvent() {
     CalendarEvent,
     Error,
     { task: Task; patch: ExternalEventPatch },
-    { snapshot: [readonly unknown[], CalendarEvent[] | undefined][] }
+    { before: CalendarEvent | undefined; ticket: number }
   >({
     mutationFn: async ({ task, patch }) => {
       if (!client || !task.external) throw new Error('calendar unavailable');
@@ -31,28 +32,42 @@ export function useUpdateExternalEvent() {
         patch,
       );
     },
+    // Like useUpdateTask: pending while in flight (so a re-read doesn't undo
+    // other events moved together), only this event restored on failure, and
+    // the calendar re-read once its last pending edit has settled.
     onMutate: async ({ task, patch }) => {
-      const key = ['externalEvents', task.external?.calendarId];
+      const calendarId = task.external?.calendarId ?? '';
+      const key = ['externalEvents', calendarId];
+      const fields: Partial<CalendarEvent> = {
+        ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
+        ...(patch.start ? { start: patch.start } : {}),
+        ...(patch.end ? { end: patch.end } : {}),
+      };
+      const ticket = beginEventEdit(calendarId, task.calendarEventId, fields);
+      const before = qc
+        .getQueriesData<CalendarEvent[]>({ queryKey: key })
+        .flatMap(([, data]) => data ?? [])
+        .find((ev) => ev.id === task.calendarEventId);
       await qc.cancelQueries({ queryKey: key });
-      const snapshot = qc.getQueriesData<CalendarEvent[]>({ queryKey: key });
       qc.setQueriesData<CalendarEvent[]>({ queryKey: key }, (old) =>
-        old?.map((ev) =>
-          ev.id === task.calendarEventId
-            ? {
-                ...ev,
-                summary: patch.summary ?? ev.summary,
-                start: patch.start ?? ev.start,
-                end: patch.end ?? ev.end,
-              }
-            : ev,
-        ),
+        old?.map((ev) => (ev.id === task.calendarEventId ? { ...ev, ...fields } : ev)),
       );
-      return { snapshot };
+      return { before, ticket };
     },
-    onError: (_err, _vars, ctx) => {
-      for (const [key, data] of ctx?.snapshot ?? []) qc.setQueryData(key, data);
+    onError: (_err, { task }, ctx) => {
+      const before = ctx?.before;
+      if (!before) return;
+      qc.setQueriesData<CalendarEvent[]>(
+        { queryKey: ['externalEvents', task.external?.calendarId ?? ''] },
+        (old) => old?.map((ev) => (ev.id === before.id ? before : ev)),
+      );
     },
-    onSettled: (_data, _err, { task }) =>
-      qc.invalidateQueries({ queryKey: ['externalEvents', task.external?.calendarId] }),
+    onSettled: (_data, _err, { task }, ctx) => {
+      const calendarId = task.external?.calendarId ?? '';
+      if (ctx) endEventEdit(calendarId, task.calendarEventId, ctx.ticket);
+      if (pendingEventEditCount(calendarId) === 0) {
+        qc.invalidateQueries({ queryKey: ['externalEvents', calendarId] });
+      }
+    },
   });
 }

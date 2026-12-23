@@ -11,6 +11,7 @@ import { syncMeetingsToSheet } from './syncMeetingsToSheet';
 import { syncWaitingFromTasks } from './syncWaitingFromTasks';
 import { releaseSyncLock, tryAcquireSyncLock } from './syncLock';
 import { TASKS_QUERY_KEY } from '@/features/tasks/hooks/useTasks';
+import { withPendingTaskEdits } from '@/features/tasks/pendingEdits';
 import { WAITING_QUERY_KEY } from '@/features/waiting/hooks/useWaitingTasks';
 import { SYNC_MUTATION_KEY } from './syncMutationKey';
 import type { Task } from '@/features/tasks/types';
@@ -191,7 +192,7 @@ export function useSync() {
       }
     },
     onSuccess: (result) => {
-      qc.setQueryData(TASKS_QUERY_KEY, result.finalTasks);
+      qc.setQueryData(TASKS_QUERY_KEY, withPendingTaskEdits(result.finalTasks));
       qc.invalidateQueries({ queryKey: WAITING_QUERY_KEY });
     },
   });

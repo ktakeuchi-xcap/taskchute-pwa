@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { withPendingEventEdits } from '@/features/tasks/pendingEdits';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/useAuth';
 import { fetchCalendarList, type CalendarListEntry } from '@/lib/google/calendarList';
@@ -129,7 +130,8 @@ export function useDisplayTasks(ownTasks: Task[], dates: Date[], now: Date): Tas
   const results = useQueries({
     queries: shown.map((c) => ({
       queryKey: ['externalEvents', c.id, startKey, endKey],
-      queryFn: () => createCalendarClient(client!).list(c.id, start, end),
+      queryFn: async () =>
+        withPendingEventEdits(c.id, await createCalendarClient(client!).list(c.id, start, end)),
       enabled: !!client,
       staleTime: 60_000,
       refetchInterval: 5 * 60_000,
