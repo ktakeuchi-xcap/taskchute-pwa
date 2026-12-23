@@ -32,7 +32,7 @@ export function AppShell({ children }: AppShellProps) {
   const sync = useAutoSync();
   const checklistOpen = useChecklistStore((s) => s.open);
   const toggleChecklist = useChecklistStore((s) => s.toggleOpen);
-  const checklistLeft = useChecklistStore((s) => s.items.filter((i) => !i.done).length);
+  const checklistLeft = useChecklistStore((s) => s.items.filter((i) => i.status === 'open').length);
   // State setters double as ref callbacks so the slots re-render the tab's
   // portals once the header elements exist.
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
@@ -91,7 +91,7 @@ export function AppShell({ children }: AppShellProps) {
               onClick={toggleChecklist}
               aria-label={`チェックリスト（未完了${checklistLeft}件）`}
               aria-expanded={checklistOpen}
-              title="チェックリスト"
+              title="チェックリスト（L）"
               className="flex h-11 w-10 items-center justify-center"
             >
               <span
