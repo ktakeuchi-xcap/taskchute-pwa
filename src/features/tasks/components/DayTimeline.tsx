@@ -495,7 +495,16 @@ export function DayTimeline({
       activate(edge === 'top' ? 'resize-top' : 'resize-bottom');
       return;
     }
-    if (e.pointerType !== 'mouse') {
+    if (e.pointerType === 'mouse') {
+      // Keep the pointer from the start: a short block (15 min ≈ 9px) is left
+      // within the first few pixels of a drag, and without capture those moves
+      // went to the grid behind it, so the drag never started.
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // pointer already gone
+      }
+    } else {
       gestureRef.current!.holdTimer = window.setTimeout(() => activate('move'), TOUCH_HOLD_MS);
     }
   };
