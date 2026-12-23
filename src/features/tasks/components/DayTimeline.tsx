@@ -65,6 +65,8 @@ const GUTTER_PX = 64;
 const BLOCK_GAP_PX = 2.5;
 /** A 10–15 minute block still shows as a 9px strip. */
 const MIN_BLOCK_HEIGHT_PX = 9 + BLOCK_GAP_PX;
+/** Below this a selected block keeps only a thin bottom resize band (the rest moves it). */
+const SHORT_BLOCK_PX = 18;
 /** Events this long or longer get a second line (start–end); shorter ones put the start time after the title. */
 const TWO_LINE_MIN_MINUTES = 45;
 const DEFAULT_SCROLL_HOUR = 7;
@@ -1093,6 +1095,8 @@ function Block({
 }: BlockProps) {
   const tone = eventTone(task);
   const blockHeight = height - BLOCK_GAP_PX;
+  // Too short for two 5px resize bands plus a place to grab for moving.
+  const short = blockHeight < SHORT_BLOCK_PX;
   const twoLine =
     task.scheduledEndTime.getTime() - task.scheduledStartTime.getTime() >=
     TWO_LINE_MIN_MINUTES * 60_000;
@@ -1182,11 +1186,18 @@ function Block({
       )}
       {selected && editable ? (
         <>
-          {/* 上下端：マウスは端にカーソルを合わせて長さ変更、タッチは丸いつまみ */}
-          <span data-edge="top" className="absolute inset-x-0 top-0 h-[5px] cursor-ns-resize" />
+          {/* 上下端：マウスは端にカーソルを合わせて長さ変更、タッチは丸いつまみ。
+              短い予定（15分など）は上下の帯だけで全体が埋まり、どこを掴んでも
+              長さ変更になって動かせなかったため、下端の細い帯だけにして中央を移動用に残す */}
+          {short ? null : (
+            <span data-edge="top" className="absolute inset-x-0 top-0 h-[5px] cursor-ns-resize" />
+          )}
           <span
             data-edge="bottom"
-            className="absolute inset-x-0 bottom-0 h-[5px] cursor-ns-resize"
+            className={cn(
+              'absolute inset-x-0 bottom-0 cursor-ns-resize',
+              short ? 'h-[3px]' : 'h-[5px]',
+            )}
           />
           <span
             data-edge="top"
