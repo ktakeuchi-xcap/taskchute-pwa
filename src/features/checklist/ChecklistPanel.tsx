@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, GripVertical, Plus, X } from 'lucide-react';
+import { Check, Eye, EyeOff, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { NAV_HEIGHT_PX } from '@/components/navHeight';
 import {
@@ -10,20 +10,35 @@ import {
   type ChecklistItem,
 } from './checklistStore';
 
-/** A drag in progress: where it started and where the item would land. */
+/** A row being dragged: where it started and where the item would land. */
 interface Drag {
   id: string;
-  pointerId: number;
   x0: number;
-  y0: number;
   depth0: number;
-  moved: boolean;
   /** null while over a place it can't go. */
   target: { parentId: string | null; beforeId: string | null; depth: number; top: number } | null;
 }
 
-/** Hold this long on a row's box or title to cancel it (× instead of ✓). */
+/** A press on a row that may still become a click, a long press or a drag. */
+interface Press {
+  id: string;
+  depth: number;
+  pointerId: number;
+  touch: boolean;
+  x0: number;
+  y0: number;
+  t0: number;
+  timer: number | null;
+  longFired: boolean;
+  dragging: boolean;
+}
+
+/** Hold this long (without moving) to cancel an item (× instead of ✓). */
 const LONG_PRESS_MS = 500;
+/** Mouse: moving this far with the button down drags the row. */
+const DRAG_THRESHOLD_PX = 4;
+/** Touch: hold this long before moving to drag; a quicker swipe scrolls the list. */
+const TOUCH_DRAG_HOLD_MS = 250;
 /** Indent per level. */
 const INDENT_PX = 18;
 
@@ -36,10 +51,10 @@ const isTyping = (el: EventTarget | null) =>
  * small for a task (under the 15-minute floor). Full width on a phone, a
  * 300px side panel on a wide screen that leaves the page usable beside it.
  * L toggles it. Items nest (＋ on a row, or Tab / Shift+Tab while editing)
- * and move by dragging the grip (sideways changes the level) or with
- * Alt+↑ / Alt+↓ while editing;
- * click the box to check, hold it (or the title) to cancel. Data stays in
- * this browser (checklistStore.ts).
+ * and move by dragging the row itself (sideways changes the level; on touch,
+ * hold a moment first) or with Alt+↑ / Alt+↓ while editing. Click the box
+ * to check, hold the row still to cancel. Data stays in this browser
+ * (checklistStore.ts).
  */
 export function ChecklistPanel() {
   const open = useChecklistStore((s) => s.open);
@@ -57,6 +72,15 @@ export function ChecklistPanel() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const moveTo = useChecklistStore((s) => s.moveTo);
+  const cancel = useChecklistStore((s) => s.cancel);
+  const pressRef = useRef<Press | null>(null);
+  // Swallows the click that ends a drag or a long press.
+  const suppressClickRef = useRef(false);
+  const consumeClick = () => {
+    const was = suppressClickRef.current;
+    suppressClickRef.current = false;
+    return was;
+  };
 
   const openCount = items.filter((i) => i.status === 'open').length;
   const closedCount = items.length - openCount;
@@ -135,43 +159,102 @@ export function ChecklistPanel() {
     return { parentId, beforeId, depth, top: edge - listTop };
   };
 
-  const startDrag = (e: React.PointerEvent<HTMLElement>, item: ChecklistItem, depth: number) => {
+  const clearPress = () => {
+    const p = pressRef.current;
+    if (p?.timer != null) window.clearTimeout(p.timer);
+    pressRef.current = null;
+  };
+
+  const onRowPointerDown = (
+    e: React.PointerEvent<HTMLElement>,
+    item: ChecklistItem,
+    depth: number,
+  ) => {
     if (e.button !== 0) return;
-    e.preventDefault();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // pointer already gone
-    }
-    setDrag({
+    // The row's own buttons (＋ / ×) and the name field act on their own.
+    if ((e.target as HTMLElement).closest('input, [data-no-drag]')) return;
+    clearPress();
+    const press: Press = {
       id: item.id,
+      depth,
       pointerId: e.pointerId,
+      touch: e.pointerType !== 'mouse',
       x0: e.clientX,
       y0: e.clientY,
-      depth0: depth,
-      moved: false,
-      target: null,
-    });
+      t0: e.timeStamp,
+      timer: null,
+      longFired: false,
+      dragging: false,
+    };
+    press.timer = window.setTimeout(() => {
+      press.timer = null;
+      if (press.dragging) return;
+      press.longFired = true;
+      suppressClickRef.current = true;
+      navigator.vibrate?.(10);
+      cancel(item.id);
+    }, LONG_PRESS_MS);
+    pressRef.current = press;
   };
-  const moveDrag = (e: React.PointerEvent<HTMLElement>) => {
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    const moved = drag.moved || Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 4;
-    if (!moved) return;
+
+  const onRowPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const p = pressRef.current;
+    if (!p || p.pointerId !== e.pointerId || p.longFired) return;
+    if (!p.dragging) {
+      if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) <= DRAG_THRESHOLD_PX) return;
+      if (p.touch && e.timeStamp - p.t0 < TOUCH_DRAG_HOLD_MS) {
+        clearPress(); // a swipe: let the list scroll
+        return;
+      }
+      p.dragging = true;
+      if (p.timer != null) window.clearTimeout(p.timer);
+      p.timer = null;
+      suppressClickRef.current = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // pointer already gone
+      }
+    }
     const scroller = scrollRef.current;
     if (scroller) {
       const r = scroller.getBoundingClientRect();
       if (e.clientY < r.top + 24) scroller.scrollTop -= 6;
       else if (e.clientY > r.bottom - 24) scroller.scrollTop += 6;
     }
-    setDrag({ ...drag, moved, target: targetAt(drag, e.clientX, e.clientY) });
+    const d: Drag = { id: p.id, x0: p.x0, depth0: p.depth, target: null };
+    setDrag({ ...d, target: targetAt(d, e.clientX, e.clientY) });
   };
-  const endDrag = (e: React.PointerEvent<HTMLElement>, commit: boolean) => {
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    if (commit && drag.moved && drag.target) {
-      moveTo(drag.id, drag.target.parentId, drag.target.beforeId);
+
+  const onRowPointerUp = (e: React.PointerEvent<HTMLElement>, commit: boolean) => {
+    const p = pressRef.current;
+    if (!p || p.pointerId !== e.pointerId) return;
+    if (commit && p.dragging && drag?.target) {
+      moveTo(p.id, drag.target.parentId, drag.target.beforeId);
     }
+    clearPress();
     setDrag(null);
+    // The click (if any) comes right after this; don't let a stale flag eat a later one.
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
   };
+
+  // Touch: once a hold has started a drag, the finger's moves must not scroll
+  // the list (React's touch listeners are passive, so this one is native).
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const onTouchMove = (e: TouchEvent) => {
+      const p = pressRef.current;
+      if (p && !p.longFired && (p.dragging || e.timeStamp - p.t0 >= TOUCH_DRAG_HOLD_MS)) {
+        e.preventDefault();
+      }
+    };
+    list.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => list.removeEventListener('touchmove', onTouchMove);
+  }, []);
+  useEffect(() => clearPress, []);
 
   // L opens / closes the panel from anywhere (not while typing or in a dialog).
   useEffect(() => {
@@ -282,7 +365,7 @@ export function ChecklistPanel() {
             <br />
             ここに書き出して、済んだらチェック
             <br />
-            長押しでキャンセル
+            長押しでキャンセル、ドラッグで移動
           </p>
         ) : null}
         <ul ref={listRef} className="relative">
@@ -290,16 +373,17 @@ export function ChecklistPanel() {
             <li
               key={item.id}
               data-row-id={item.id}
-              className={cn(draggedIds.has(item.id) && drag?.moved && 'opacity-40')}
+              className={cn(draggedIds.has(item.id) && 'opacity-40')}
             >
               <Row
                 item={item}
                 depth={depth}
-                grip={{
-                  onPointerDown: (e) => startDrag(e, item, depth),
-                  onPointerMove: moveDrag,
-                  onPointerUp: (e) => endDrag(e, true),
-                  onPointerCancel: (e) => endDrag(e, false),
+                consumeClick={consumeClick}
+                press={{
+                  onPointerDown: (e) => onRowPointerDown(e, item, depth),
+                  onPointerMove: onRowPointerMove,
+                  onPointerUp: (e) => onRowPointerUp(e, true),
+                  onPointerCancel: (e) => onRowPointerUp(e, false),
                 }}
                 onAddChild={
                   depth < MAX_CHECKLIST_DEPTH - 1 ? () => setAddingUnder(item.id) : undefined
@@ -314,7 +398,7 @@ export function ChecklistPanel() {
               ) : null}
             </li>
           ))}
-          {drag?.moved && drag.target ? (
+          {drag?.target ? (
             <div
               aria-hidden
               className="pointer-events-none absolute right-1.5 h-[2px] -translate-y-1/2 rounded-full bg-[#2783de]"
@@ -339,53 +423,20 @@ export function ChecklistPanel() {
   );
 }
 
-/** Press-and-hold detection; `consume()` tells the following click to do nothing. */
-function useLongPress(onLongPress: () => void) {
-  const timer = useRef<number | null>(null);
-  const fired = useRef(false);
-  const stop = () => {
-    if (timer.current != null) window.clearTimeout(timer.current);
-    timer.current = null;
-  };
-  useEffect(() => stop, []);
-  return {
-    handlers: {
-      onPointerDown: (e: React.PointerEvent) => {
-        if (e.button !== 0) return;
-        fired.current = false;
-        stop();
-        timer.current = window.setTimeout(() => {
-          fired.current = true;
-          timer.current = null;
-          navigator.vibrate?.(10);
-          onLongPress();
-        }, LONG_PRESS_MS);
-      },
-      onPointerUp: stop,
-      onPointerLeave: stop,
-      onPointerCancel: stop,
-      // Phones open a context menu / text selection on a long press.
-      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-    },
-    consume: () => {
-      const was = fired.current;
-      fired.current = false;
-      return was;
-    },
-  };
-}
-
 function Row({
   item,
   depth,
   onAddChild,
-  grip,
+  consumeClick,
+  press,
 }: {
   item: ChecklistItem;
   depth: number;
   onAddChild?: () => void;
-  /** Pointer handlers of the drag handle (move / change level). */
-  grip: {
+  /** True once for the click that ends a drag or a long press (ignore it). */
+  consumeClick: () => boolean;
+  /** Pointer handlers on the whole row: click, hold to cancel, drag to move. */
+  press: {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
     onPointerUp: (e: React.PointerEvent<HTMLElement>) => void;
@@ -393,14 +444,12 @@ function Row({
   };
 }) {
   const toggle = useChecklistStore((s) => s.toggle);
-  const cancel = useChecklistStore((s) => s.cancel);
   const rename = useChecklistStore((s) => s.rename);
   const remove = useChecklistStore((s) => s.remove);
   const indent = useChecklistStore((s) => s.indent);
   const outdent = useChecklistStore((s) => s.outdent);
   const moveBy = useChecklistStore((s) => s.moveBy);
   const [editing, setEditing] = useState<string | null>(null);
-  const press = useLongPress(() => cancel(item.id));
   const done = item.status === 'done';
   const cancelled = item.status === 'cancelled';
 
@@ -411,7 +460,10 @@ function Row({
 
   return (
     <div
-      className="group flex min-h-[30px] select-none items-start gap-2 rounded-md py-[5px] pr-1.5 hover:bg-[#262626] [-webkit-touch-callout:none]"
+      {...press}
+      // Phones open a context menu / text selection on a long press.
+      onContextMenu={(e) => e.preventDefault()}
+      className="group flex min-h-[30px] cursor-default select-none items-start gap-2 rounded-md py-[5px] pr-1.5 hover:bg-[#262626] [-webkit-touch-callout:none]"
       style={{ paddingLeft: `${6 + depth * INDENT_PX}px` }}
     >
       <button
@@ -420,9 +472,8 @@ function Row({
         aria-checked={done ? true : cancelled ? 'mixed' : false}
         aria-label={`${item.title}${cancelled ? '（キャンセル）' : ''}`}
         title="クリックで完了・長押しでキャンセル"
-        {...press.handlers}
         onClick={() => {
-          if (press.consume()) return;
+          if (consumeClick()) return;
           toggle(item.id);
         }}
         className={cn(
@@ -467,9 +518,8 @@ function Row({
       ) : (
         <button
           type="button"
-          {...press.handlers}
           onClick={() => {
-            if (press.consume()) return;
+            if (consumeClick()) return;
             setEditing(item.title);
           }}
           className={cn(
@@ -483,6 +533,7 @@ function Row({
       {onAddChild ? (
         <button
           type="button"
+          data-no-drag
           aria-label={`「${item.title}」の下に追加`}
           title="下の階層に追加"
           onClick={onAddChild}
@@ -493,6 +544,7 @@ function Row({
       ) : null}
       <button
         type="button"
+        data-no-drag
         aria-label={`「${item.title}」を削除`}
         title="削除（下の階層ごと）"
         onClick={() => remove(item.id)}
@@ -500,15 +552,6 @@ function Row({
       >
         <X className="h-3 w-3" />
       </button>
-      <span
-        role="button"
-        aria-label={`「${item.title}」を移動（ドラッグ）`}
-        title="ドラッグで移動（左右で階層を変更）"
-        {...grip}
-        className="flex h-[17px] w-[13px] flex-shrink-0 cursor-grab touch-none items-center justify-center rounded text-[#6b6b6b] hover:bg-[#333333] hover:text-[#d4d4d4] active:cursor-grabbing fine:opacity-0 fine:group-hover:opacity-100"
-      >
-        <GripVertical className="h-3 w-3" />
-      </span>
     </div>
   );
 }
