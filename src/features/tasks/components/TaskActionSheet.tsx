@@ -161,7 +161,7 @@ export function TaskActionSheet({ task, onClose, anchor = null }: TaskActionShee
               onClick={() => setMode('workload')}
             />
           ) : null}
-          {!isMeeting ? (
+          {!isMeeting || task.external?.writable ? (
             <>
               <div className="my-1 border-t border-border" />
               <SheetAction

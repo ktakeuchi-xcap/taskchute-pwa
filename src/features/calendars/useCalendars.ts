@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { withPendingEventEdits } from '@/features/tasks/pendingEdits';
+import { usePendingDeleteStore } from '@/store/pendingDeleteStore';
+import { externalDeleteKey } from './useDeleteExternalEvent';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/useAuth';
 import { fetchCalendarList, type CalendarListEntry } from '@/lib/google/calendarList';
@@ -118,6 +120,7 @@ export function toDisplayTasks(ev: CalendarEvent, calendar: CalendarListEntry, n
 export function useDisplayTasks(ownTasks: Task[], dates: Date[], now: Date): Task[] {
   const { client } = useAuth();
   const visibility = useCalendarVisibility((s) => s.visibility);
+  const pendingIds = usePendingDeleteStore((s) => s.pendingIds);
   const { calendars } = useOtherCalendars();
   const shown = useMemo(
     () => calendars.filter((c) => isCalendarVisible(visibility, c.id, c.selected)),
@@ -150,6 +153,8 @@ export function useDisplayTasks(ownTasks: Task[], dates: Date[], now: Date): Tas
       (results[i]?.data ?? [])
         // Declined invitations stay off the day, as for the meeting calendar.
         .filter((ev) => ev.selfResponseStatus !== 'declined')
+        // Deleted, still undoable: off the day until the undo window ends.
+        .filter((ev) => !pendingIds.has(externalDeleteKey(c.id, ev.id)))
         .flatMap((ev) => toDisplayTasks(ev, c, now)),
     );
     if (external.length === 0) return own;
@@ -157,5 +162,5 @@ export function useDisplayTasks(ownTasks: Task[], dates: Date[], now: Date): Tas
       (a, b) => a.scheduledStartTime.getTime() - b.scheduledStartTime.getTime(),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- results/now are tracked via eventsKey/minuteKey
-  }, [ownTasks, showOwn, showMeetings, shown, eventsKey, minuteKey]);
+  }, [ownTasks, showOwn, showMeetings, shown, eventsKey, minuteKey, pendingIds]);
 }

@@ -19,6 +19,8 @@ interface Pending<T> {
 let seq = 0;
 const taskEdits = new Map<string, Pending<Task>>();
 const eventEdits = new Map<string, Pending<CalendarEvent>>();
+/** Events whose delete is in flight: kept off a fresh read until it settles. */
+const eventDeletes = new Map<string, number>();
 
 const eventKey = (calendarId: string, eventId: string) => `${calendarId}\u0000${eventId}`;
 
@@ -73,10 +75,24 @@ export function endEventEdit(calendarId: string, eventId: string, ticket: number
   if (eventEdits.get(k)?.seq === ticket) eventEdits.delete(k);
 }
 
+/** Registers a delete of an event; returns its ticket for endEventDelete. */
+export function beginEventDelete(calendarId: string, eventId: string): number {
+  seq += 1;
+  eventDeletes.set(eventKey(calendarId, eventId), seq);
+  return seq;
+}
+
+export function endEventDelete(calendarId: string, eventId: string, ticket: number): void {
+  const k = eventKey(calendarId, eventId);
+  if (eventDeletes.get(k) === ticket) eventDeletes.delete(k);
+}
+
+/** Edits and deletes of the calendar's events still in flight. */
 export function pendingEventEditCount(calendarId: string): number {
   const prefix = `${calendarId}\u0000`;
   let n = 0;
   for (const k of eventEdits.keys()) if (k.startsWith(prefix)) n += 1;
+  for (const k of eventDeletes.keys()) if (k.startsWith(prefix)) n += 1;
   return n;
 }
 
@@ -85,15 +101,18 @@ export function withPendingEventEdits(
   calendarId: string,
   events: CalendarEvent[],
 ): CalendarEvent[] {
-  if (eventEdits.size === 0) return events;
-  return events.map((ev) => {
-    const p = eventEdits.get(eventKey(calendarId, ev.id));
-    return p ? { ...ev, ...p.patch } : ev;
-  });
+  if (eventEdits.size === 0 && eventDeletes.size === 0) return events;
+  return events
+    .filter((ev) => !eventDeletes.has(eventKey(calendarId, ev.id)))
+    .map((ev) => {
+      const p = eventEdits.get(eventKey(calendarId, ev.id));
+      return p ? { ...ev, ...p.patch } : ev;
+    });
 }
 
 /** For tests. */
 export function resetPendingEdits(): void {
   taskEdits.clear();
   eventEdits.clear();
+  eventDeletes.clear();
 }

@@ -234,7 +234,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
           {external ? '予定' : isMeeting ? '会議' : 'タスク'}
         </span>
         <div className="relative flex items-center" ref={menuRef}>
-          {editableTask ? (
+          {editableTask || external?.writable ? (
             <button
               type="button"
               aria-label="その他の操作"

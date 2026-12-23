@@ -166,7 +166,7 @@ interface Swipe {
  * - Shift + drag on empty grid draws a rectangle that selects every block it
  *   touches (holding Shift shows a hint at the bottom); Shift + click adds
  *   or removes one. Several selected move together when one is dragged,
- *   and Delete / Backspace removes the own tasks among them (with undo).
+ *   and Delete / Backspace removes the own tasks and editable calendar events among them (with undo).
  * Meetings follow their calendar and are never moved or resized here.
  * Done tasks with a recorded start / end are drawn at those actual times
  * (and so are not dragged — that would change the plan, not what ran).
@@ -1057,9 +1057,16 @@ export function DayTimeline({
   );
 }
 
-/** Of several selected, the ones Delete removes: own tasks (not calendar events). */
+/**
+ * Of several selected, the ones Delete removes: own tasks, and events of
+ * other Google calendars the account may edit (not the meeting calendar's,
+ * which TaskDB keeps in step with the meeting calendar).
+ */
 function deletableOf(tasks: Task[], ids: ReadonlySet<string>): Task[] {
-  return tasks.filter((t) => ids.has(t.taskId) && t.source !== TaskSource.Meeting && !t.external);
+  return tasks.filter(
+    (t) =>
+      ids.has(t.taskId) && (t.external ? t.external.writable : t.source !== TaskSource.Meeting),
+  );
 }
 
 /** A slot being drawn / waiting for its form: same gray as a not-started task. */
