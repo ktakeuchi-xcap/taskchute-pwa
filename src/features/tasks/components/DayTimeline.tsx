@@ -480,6 +480,7 @@ export function DayTimeline({
     task: Task,
     renderCol: number,
   ) => {
+    if (e.button === 0) releaseTextFocus();
     if (e.button !== 0 || e.shiftKey || !isEditable(task, renderCol)) return;
     // Mouse: no text selection / native drag while dragging a block.
     if (e.pointerType === 'mouse') e.preventDefault();
@@ -512,6 +513,7 @@ export function DayTimeline({
   const handleColumnPointerDown = (e: React.PointerEvent<HTMLElement>, renderCol: number) => {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('[data-block]')) return; // a block handles its own
+    releaseTextFocus();
     const col = renderCol - peek;
     if (col < 0 || col >= n) return;
     if (e.shiftKey && e.pointerType === 'mouse') {
@@ -1055,6 +1057,22 @@ export function DayTimeline({
       ) : null}
     </div>
   );
+}
+
+/**
+ * A press on the timeline leaves a text field elsewhere (the checklist's
+ * input, the detail panel's title). Its preventDefault would otherwise keep
+ * the caret there, and Delete / Backspace on a selection would only edit
+ * that field.
+ */
+function releaseTextFocus(): void {
+  const el = document.activeElement;
+  if (
+    el instanceof HTMLElement &&
+    (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+  ) {
+    el.blur();
+  }
 }
 
 /**
