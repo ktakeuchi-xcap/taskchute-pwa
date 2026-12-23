@@ -51,7 +51,7 @@ interface DayTimelineProps {
   overlay?: ReactNode;
   /** Shows the "JST ・ 火 [22]" row above the 終日 row (the 今日 tab; 予定 has its own week strip). */
   showDayHeader?: boolean;
-  /** Enables Delete / Backspace (and the bar's 削除) for several selected tasks. */
+  /** Enables Delete / Backspace (⌘ too; and the bar's 削除) for the selected task(s). */
   onDeleteTasks?: (tasks: Task[]) => void;
 }
 
@@ -214,6 +214,14 @@ export function DayTimeline({
   };
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [shiftHeld, setShiftHeld] = useState(false);
+  // A short line where the selection bar sits (e.g. why Delete did nothing).
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const flashNotice = (text: string) => {
+    setNotice(text);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2500);
+  };
   const previewRef = useRef<Preview | null>(null);
   const showPreview = (p: Preview | null) => {
     previewRef.current = p;
@@ -240,16 +248,33 @@ export function DayTimeline({
       (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
     const onDown = (e: KeyboardEvent) => {
       if (e.key === 'Shift' && !isTyping(e.target)) setShiftHeld(true);
+      if (isTyping(e.target)) return;
       const ids = multiRef.current;
-      if (ids.size < 2 || isTyping(e.target)) return;
-      if (e.key === 'Escape') {
-        setMulti(new Set());
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && onDeleteTasks) {
-        e.preventDefault();
-        const own = deletableOf(tasks, ids);
-        if (own.length > 0) onDeleteTasks(own);
-        setMulti(new Set());
+      const isDelete = e.key === 'Delete' || e.key === 'Backspace'; // ⌘ + Backspace too
+      if (ids.size >= 2) {
+        if (e.key === 'Escape') {
+          setMulti(new Set());
+        } else if (isDelete && onDeleteTasks) {
+          e.preventDefault();
+          const own = deletableOf(tasks, ids);
+          if (own.length > 0) onDeleteTasks(own);
+          else flashNotice('選択した予定は削除できません（閲覧のみ・会議カレンダー）');
+          setMulti(new Set());
+        }
+        return;
       }
+      // One selected (its detail card open): Delete / Backspace removes it too,
+      // unless a modal (new task sheet etc.) is over the timeline.
+      if (!isDelete || !onDeleteTasks || !selectedTaskId) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      e.preventDefault();
+      const own = deletableOf(tasks, new Set([selectedTaskId]));
+      if (own.length === 0) {
+        flashNotice('この予定は削除できません（閲覧のみ・会議カレンダー）');
+        return;
+      }
+      onDeleteTasks(own);
+      onSelectGiven?.(null, null);
     };
     const onUp = (e: KeyboardEvent) => {
       if (e.key === 'Shift') setShiftHeld(false);
@@ -263,7 +288,7 @@ export function DayTimeline({
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', reset);
     };
-  }, [tasks, onDeleteTasks]);
+  }, [tasks, onDeleteTasks, selectedTaskId, onSelectGiven]);
 
   const n = dates.length;
   const peek = onShiftDays ? 1 : 0;
@@ -1045,6 +1070,14 @@ export function DayTimeline({
           >
             解除
           </button>
+        </div>
+      ) : notice ? (
+        <div
+          role="status"
+          className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2 rounded-md border border-[#333333] bg-[#252525] px-3 py-1 text-[11px] text-[#d4d4d4] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
+          style={{ bottom: `calc(env(safe-area-inset-bottom) + ${NAV_HEIGHT_PX + 12}px)` }}
+        >
+          {notice}
         </div>
       ) : shiftHeld ? (
         <div
