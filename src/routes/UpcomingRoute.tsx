@@ -271,7 +271,8 @@ export function UpcomingRoute() {
       <HeaderActions>
         <CalendarVisibilityMenu />
       </HeaderActions>
-      <div className="flex h-full min-h-0 flex-col gap-3 p-4">
+      {/* PC：「確認待ち」「実績」「設定」と同じ幅で中央に置く（全画面で間延びしないように） */}
+      <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:mx-auto md:w-full md:max-w-[720px]">
         <div className="flex flex-shrink-0 items-center justify-between">
           <button
             type="button"
