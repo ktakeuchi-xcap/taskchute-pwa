@@ -2,6 +2,7 @@ import type { AuthClient } from '@/lib/google/client';
 import type { CalendarListEntry } from '@/lib/google/calendarList';
 import type { CalendarEvent } from '@/lib/google/calendar';
 import type { EventTone } from '@/features/tasks/eventTone';
+import { GRAY_PILL, type PillGroup } from '@/components/ui/pillColors';
 import { env } from '@/lib/env';
 import { addDays, formatJst, jstDate } from '@/lib/time/jst';
 
@@ -41,6 +42,28 @@ export const NOTION_TASKLIST_TONE: EventTone = {
 /** The Tasklist's ステータス options, in its own order. */
 export const NOTION_STATUSES = ['未着手', '実行中', '完了', '中止'] as const;
 export const NOTION_STATUS_DONE = '完了';
+
+/** The ステータス choices as grouped pills, colors measured from the calendar app's menu. */
+export const NOTION_STATUS_GROUPS: PillGroup[] = [
+  { label: 'To-do', options: [{ value: '未着手', label: '未着手', colors: GRAY_PILL }] },
+  {
+    label: 'In progress',
+    options: [
+      {
+        value: '実行中',
+        label: '実行中',
+        colors: { bg: '#8a6d3f', dot: '#cd993f', text: '#f0ece6' },
+      },
+    ],
+  },
+  {
+    label: 'Complete',
+    options: [
+      { value: '完了', label: '完了', colors: { bg: '#3a5e47', dot: '#589b6e', text: '#e6eae7' } },
+      { value: '中止', label: '中止', colors: { bg: '#713f3c', dot: '#c65b53', text: '#ede6e6' } },
+    ],
+  },
+];
 /** 中止 items stay off the timeline. */
 export const NOTION_STATUS_CANCELLED = '中止';
 

@@ -6,6 +6,8 @@ import { TaskInputSchema } from '@/features/tasks/validators';
 import { useAddTask } from '@/features/tasks/hooks/useTaskMutations';
 import { useCategories } from '@/features/tasks/hooks/useCategories';
 import { EVENT_TONES } from '@/features/tasks/eventTone';
+import { PillSelect } from '@/components/ui/pill-select';
+import { categoryPillGroups } from '@/features/tasks/categoryColors';
 import type { AddPrefill } from '@/store/uiStore';
 
 const MAX_MINUTES = 480;
@@ -181,22 +183,13 @@ export function NewTaskPanel({ slot, onChangeSlot, onClose }: NewTaskPanelProps)
 
         <Section>
           <Row icon={<Tag className="h-3.5 w-3.5" />}>
-            <select
-              aria-label="案件"
+            <PillSelect
+              ariaLabel="案件"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className={cn(
-                'h-[26px] max-w-full rounded-md border border-transparent bg-transparent px-1.5 outline-none hover:border-[#3d3d3d] focus:border-[#505050]',
-                category ? 'text-[#d4d4d4]' : 'text-[#7f7f7f]',
-              )}
-            >
-              <option value="">案件なし</option>
-              {(categoriesQuery.data ?? []).map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              groups={categoryPillGroups(categoriesQuery.data ?? [], category || null)}
+              onChange={setCategory}
+              placeholder="案件なし"
+            />
           </Row>
           <Row icon={<Scale className="h-3.5 w-3.5" />}>
             <label className="flex h-[26px] cursor-pointer items-center gap-2 rounded-md border border-transparent px-1.5 hover:border-[#3d3d3d]">

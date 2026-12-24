@@ -27,7 +27,9 @@ import {
 import { useDeleteWithUndo } from '@/features/tasks/hooks/useDeleteWithUndo';
 import { useCategories } from '@/features/tasks/hooks/useCategories';
 import { useUpdateExternalEvent } from '@/features/calendars/useUpdateExternalEvent';
-import { isNotionCalendar, NOTION_STATUSES } from '@/lib/notion/tasklist';
+import { isNotionCalendar, NOTION_STATUS_GROUPS } from '@/lib/notion/tasklist';
+import { PillSelect } from '@/components/ui/pill-select';
+import { categoryPillGroups } from '@/features/tasks/categoryColors';
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   [TaskStatus.NotStarted]: '未着手',
@@ -409,23 +411,13 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
 
             {/* 案件 */}
             <Row icon={<Tag className="h-3.5 w-3.5" />}>
-              <select
-                aria-label="案件"
+              <PillSelect
+                ariaLabel="案件"
                 value={task.category ?? ''}
-                onChange={(e) => setCategory(e.target.value)}
-                className={cn(field, 'max-w-full', task.category ? '' : 'text-[#7f7f7f]')}
-              >
-                <option value="">案件なし</option>
-                {task.category &&
-                !(categoriesQuery.data ?? []).some((c) => c.name === task.category) ? (
-                  <option value={task.category}>{task.category}</option>
-                ) : null}
-                {(categoriesQuery.data ?? []).map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                groups={categoryPillGroups(categoriesQuery.data ?? [], task.category)}
+                onChange={setCategory}
+                placeholder="案件なし"
+              />
             </Row>
 
             {/* 工数 */}
@@ -481,29 +473,13 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
         {notion && external?.writable ? (
           <Section>
             <Row icon={<CircleDot className="h-3.5 w-3.5" />}>
-              <select
-                aria-label="ステータス"
-                value={notion.status ?? ''}
-                onChange={(e) =>
-                  externalMutation.mutate({ task, patch: { status: e.target.value } })
-                }
-                className={cn(field, 'max-w-full')}
-              >
-                {notion.status === null ? (
-                  <option value="" disabled>
-                    ステータスなし
-                  </option>
-                ) : null}
-                {notion.status !== null &&
-                !(NOTION_STATUSES as readonly string[]).includes(notion.status) ? (
-                  <option value={notion.status}>{notion.status}</option>
-                ) : null}
-                {NOTION_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+              <PillSelect
+                ariaLabel="ステータス"
+                value={notion.status}
+                groups={NOTION_STATUS_GROUPS}
+                onChange={(status) => externalMutation.mutate({ task, patch: { status } })}
+                placeholder="ステータスなし"
+              />
             </Row>
             <Row icon={<SquareCheck className="h-3.5 w-3.5" />}>
               <label className="flex h-[26px] cursor-pointer items-center gap-2 rounded-md border border-transparent px-1.5 hover:border-[#3d3d3d]">
