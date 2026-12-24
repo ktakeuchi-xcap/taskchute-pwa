@@ -8,15 +8,16 @@ const MENU_WIDTH = 232;
 const MARGIN = 8;
 
 function Pill({ label, colors }: { label: string; colors?: PillColors }) {
-  if (!colors) return <span className="px-1 text-[12px] text-[#9b9b9b]">{label}</span>;
+  if (!colors) return <span className="px-1 text-[11.4px] text-[#9b9b9b]">{label}</span>;
   return (
     <span
-      className="inline-flex h-[22px] max-w-full items-center gap-1.5 rounded-full px-2 text-[12px] leading-none"
+      // 95% of the measured pill (22px tall, 12px text), which read slightly large here.
+      className="inline-flex h-[21px] max-w-full items-center gap-[5.5px] rounded-full px-[7.5px] text-[11.4px] leading-none"
       style={{ background: colors.bg, color: colors.text }}
     >
       <span
         aria-hidden
-        className="h-[7px] w-[7px] flex-shrink-0 rounded-full"
+        className="h-[6.5px] w-[6.5px] flex-shrink-0 rounded-full"
         style={{ background: colors.dot }}
       />
       <span className="truncate">{label}</span>
