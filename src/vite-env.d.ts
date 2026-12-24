@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_TASKCHUTE_SPREADSHEET_ID: string;
   readonly VITE_TASKCHUTE_CALENDAR_ID: string;
   readonly VITE_MEETING_CALENDAR_ID?: string;
+  readonly VITE_NOTION_RELAY_URL?: string;
 }
 
 interface ImportMeta {

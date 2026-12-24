@@ -14,6 +14,7 @@ import {
   eventTone,
 } from '@/features/tasks/eventTone';
 import { CategoryChip } from './CategoryChip';
+import { NotionStatusIcon } from './NotionStatusIcon';
 import { NAV_HEIGHT_PX } from '@/components/navHeight';
 
 /** A not-yet-created task's slot, drawn as a placeholder while its form is open. */
@@ -916,10 +917,13 @@ export function DayTimeline({
                         style={{ background: tone.bar }}
                       />
                       <span
-                        className="truncate text-[10.5px] font-medium"
+                        className="flex min-w-0 items-center text-[10.5px] font-medium"
                         style={{ color: selected ? tone.selectedText : tone.title }}
                       >
-                        {t.taskName}
+                        {t.notion ? (
+                          <NotionStatusIcon status={t.notion.status} className="mr-1" />
+                        ) : null}
+                        <span className="truncate">{t.taskName}</span>
                       </span>
                     </button>
                   );
@@ -1203,7 +1207,12 @@ function Block({
   const range = `${start}–${formatJst(task.scheduledEndTime, 'HH:mm')}`;
   const titleColor = selected ? tone.selectedText : tone.title;
   const subColor = selected ? tone.selectedText : tone.sub;
-  const chip = task.category ? <CategoryChip name={task.category} className="mr-1" /> : null;
+  const chip = (
+    <>
+      {task.notion ? <NotionStatusIcon status={task.notion.status} className="mr-1" /> : null}
+      {task.category ? <CategoryChip name={task.category} className="mr-1" /> : null}
+    </>
+  );
 
   return (
     <div

@@ -1,3 +1,4 @@
+import type { NotionItemFields } from '@/lib/google/calendar';
 export const TaskStatus = {
   NotStarted: 'Not Started',
   InProgress: 'In Progress',
@@ -47,6 +48,8 @@ export interface Task {
    * workload; edits go straight to that Google calendar event.
    */
   external?: ExternalCalendarRef;
+  /** A Notion Tasklist item's status / いつかやる / link (external items of that calendar only). */
+  notion?: NotionItemFields;
 }
 
 /** Which of the user's other Google calendars a display-only event comes from. */

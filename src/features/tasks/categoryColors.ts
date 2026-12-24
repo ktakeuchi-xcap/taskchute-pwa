@@ -1,3 +1,4 @@
+import { pillFromColor, type PillGroup, type PillOption } from '@/components/ui/pillColors';
 /**
  * Fixed palette for category tag colors. Class strings are written out in
  * full (not composed dynamically) so Tailwind's build-time scanner picks
@@ -103,4 +104,27 @@ export function categoryTagHex(key: string | null | undefined): { base: string; 
   return (
     (key && CATEGORY_TAG_HEX[key as CategoryColorKey]) || CATEGORY_TAG_HEX[DEFAULT_CATEGORY_COLOR]
   );
+}
+
+/** 案件 choices for a pill select: 「案件なし」, then each 案件 in its color (an unknown current one too). */
+export function categoryPillGroups(
+  categories: { name: string; color: string | null }[],
+  current: string | null,
+): PillGroup[] {
+  const options: PillOption[] = [{ value: '', label: '案件なし' }];
+  if (current && !categories.some((c) => c.name === current)) {
+    options.push({
+      value: current,
+      label: current,
+      colors: pillFromColor(categoryTagHex(null).base),
+    });
+  }
+  for (const c of categories) {
+    options.push({
+      value: c.name,
+      label: c.name,
+      colors: pillFromColor(categoryTagHex(c.color).base),
+    });
+  }
+  return [{ options }];
 }

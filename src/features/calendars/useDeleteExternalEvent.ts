@@ -3,6 +3,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { createCalendarClient, type CalendarEvent } from '@/lib/google/calendar';
 import { GoogleApiError } from '@/lib/google/errors';
 import type { Task } from '@/features/tasks/types';
+import { isNotionCalendar, trashTasklistItem } from '@/lib/notion/tasklist';
 import {
   beginEventDelete,
   endEventDelete,
@@ -25,6 +26,10 @@ export function useDeleteExternalEvent() {
   return useMutation<void, Error, Task, { before: CalendarEvent | undefined; ticket: number }>({
     mutationFn: async (task) => {
       if (!client || !task.external) throw new Error('calendar unavailable');
+      if (isNotionCalendar(task.external.calendarId)) {
+        await trashTasklistItem(client, task.calendarEventId);
+        return;
+      }
       try {
         await createCalendarClient(client).delete(task.external.calendarId, task.calendarEventId);
       } catch (err) {

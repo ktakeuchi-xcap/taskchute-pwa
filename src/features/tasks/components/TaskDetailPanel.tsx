@@ -4,8 +4,10 @@ import {
   CalendarDays,
   CircleDot,
   Clock,
+  ExternalLink,
   MoreHorizontal,
   Scale,
+  SquareCheck,
   Tag,
   Trash2,
   X,
@@ -25,6 +27,9 @@ import {
 import { useDeleteWithUndo } from '@/features/tasks/hooks/useDeleteWithUndo';
 import { useCategories } from '@/features/tasks/hooks/useCategories';
 import { useUpdateExternalEvent } from '@/features/calendars/useUpdateExternalEvent';
+import { isNotionCalendar, NOTION_STATUS_GROUPS } from '@/lib/notion/tasklist';
+import { PillSelect } from '@/components/ui/pill-select';
+import { categoryPillGroups } from '@/features/tasks/categoryColors';
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   [TaskStatus.NotStarted]: '未着手',
@@ -90,6 +95,8 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
   const isAllDay = isAllDayMeeting(task);
   /** An event from another Google calendar (title/time editable there if the account may). */
   const external = task.external ?? null;
+  /** A Notion Tasklist item's status / いつかやる / link. */
+  const notion = task.notion ?? null;
   const editableTask = !isMeeting;
   const editableTitle = editableTask || !!external?.writable;
   const editableTime = editableTask || (!!external?.writable && !isAllDay);
@@ -404,23 +411,13 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
 
             {/* 案件 */}
             <Row icon={<Tag className="h-3.5 w-3.5" />}>
-              <select
-                aria-label="案件"
+              <PillSelect
+                ariaLabel="案件"
                 value={task.category ?? ''}
-                onChange={(e) => setCategory(e.target.value)}
-                className={cn(field, 'max-w-full', task.category ? '' : 'text-[#7f7f7f]')}
-              >
-                <option value="">案件なし</option>
-                {task.category &&
-                !(categoriesQuery.data ?? []).some((c) => c.name === task.category) ? (
-                  <option value={task.category}>{task.category}</option>
-                ) : null}
-                {(categoriesQuery.data ?? []).map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                groups={categoryPillGroups(categoriesQuery.data ?? [], task.category)}
+                onChange={setCategory}
+                placeholder="案件なし"
+              />
             </Row>
 
             {/* 工数 */}
@@ -472,6 +469,47 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
           </Section>
         )}
 
+        {/* Notion の Tasklist：ステータス・いつかやる・Notion で開く */}
+        {notion && external?.writable ? (
+          <Section>
+            <Row icon={<CircleDot className="h-3.5 w-3.5" />}>
+              <PillSelect
+                ariaLabel="ステータス"
+                value={notion.status}
+                groups={NOTION_STATUS_GROUPS}
+                onChange={(status) => externalMutation.mutate({ task, patch: { status } })}
+                placeholder="ステータスなし"
+              />
+            </Row>
+            <Row icon={<SquareCheck className="h-3.5 w-3.5" />}>
+              <label className="flex h-[26px] cursor-pointer items-center gap-2 rounded-md border border-transparent px-1.5 hover:border-[#3d3d3d]">
+                <input
+                  type="checkbox"
+                  checked={notion.someday}
+                  onChange={(e) =>
+                    externalMutation.mutate({ task, patch: { someday: e.target.checked } })
+                  }
+                  className="h-3.5 w-3.5 accent-[#f1c55d]"
+                />
+                いつかやる
+              </label>
+            </Row>
+            {notion.url ? (
+              <div className="px-3 pb-1.5 pt-1">
+                <a
+                  href={notion.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-[#3d3d3d] text-[12px] font-medium text-[#e6e6e6] hover:bg-[#2a2a2a]"
+                >
+                  Notionで開く
+                  <ExternalLink className="h-3.5 w-3.5 text-[#9b9b9b]" />
+                </a>
+              </div>
+            ) : null}
+          </Section>
+        ) : null}
+
         <Section>
           <Row icon={<CalendarDays className="h-3.5 w-3.5" />}>
             <span className="flex items-center gap-2 px-1.5">
@@ -485,9 +523,11 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
           </Row>
           {external ? (
             <Note>
-              {external.writable
-                ? 'Google カレンダーの予定を直接変更します。工数には計上しません'
-                : '表示のみ（このカレンダーは編集できません）。工数には計上しません'}
+              {isNotionCalendar(external.calendarId)
+                ? 'Notion の Tasklist を直接変更します（削除は Notion のゴミ箱へ）。工数には計上しません'
+                : external.writable
+                  ? 'Google カレンダーの予定を直接変更します。工数には計上しません'
+                  : '表示のみ（このカレンダーは編集できません）。工数には計上しません'}
             </Note>
           ) : isMeeting ? (
             <Note>会議はカレンダーの予定どおりに自動で開始・終了します</Note>

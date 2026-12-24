@@ -4,6 +4,8 @@ interface AppEnv {
   taskchuteCalendarId: string;
   /** Unset until the user opts into meeting-calendar sync (see syncMeetingsToSheet.ts). */
   meetingCalendarId: string | null;
+  /** The Apps Script relay to the Notion Tasklist (gas/notion-relay); unset = no Notion. */
+  notionRelayUrl: string | null;
 }
 
 function read(key: keyof ImportMetaEnv): string {
@@ -28,4 +30,5 @@ export const env: AppEnv = {
   taskchuteSpreadsheetId: read('VITE_TASKCHUTE_SPREADSHEET_ID'),
   taskchuteCalendarId: read('VITE_TASKCHUTE_CALENDAR_ID'),
   meetingCalendarId: readOptional('VITE_MEETING_CALENDAR_ID'),
+  notionRelayUrl: readOptional('VITE_NOTION_RELAY_URL'),
 };
