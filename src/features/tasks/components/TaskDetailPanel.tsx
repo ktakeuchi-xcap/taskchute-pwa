@@ -25,6 +25,7 @@ import {
 import { useDeleteWithUndo } from '@/features/tasks/hooks/useDeleteWithUndo';
 import { useCategories } from '@/features/tasks/hooks/useCategories';
 import { useUpdateExternalEvent } from '@/features/calendars/useUpdateExternalEvent';
+import { isNotionCalendar } from '@/lib/notion/tasklist';
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   [TaskStatus.NotStarted]: '未着手',
@@ -485,9 +486,11 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
           </Row>
           {external ? (
             <Note>
-              {external.writable
-                ? 'Google カレンダーの予定を直接変更します。工数には計上しません'
-                : '表示のみ（このカレンダーは編集できません）。工数には計上しません'}
+              {isNotionCalendar(external.calendarId)
+                ? 'Notion の Tasklist を直接変更します（削除は Notion のゴミ箱へ）。工数には計上しません'
+                : external.writable
+                  ? 'Google カレンダーの予定を直接変更します。工数には計上しません'
+                  : '表示のみ（このカレンダーは編集できません）。工数には計上しません'}
             </Note>
           ) : isMeeting ? (
             <Note>会議はカレンダーの予定どおりに自動で開始・終了します</Note>

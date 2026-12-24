@@ -20,6 +20,17 @@ const ev = {
 };
 
 describe('toDisplayTasks', () => {
+  it('shows an item done at its source (Notion 完了) as done, even before its time', () => {
+    const start = jstDate(2026, 12, 22, 10, 0);
+    const end = jstDate(2026, 12, 22, 11, 0);
+    const [t] = toDisplayTasks(
+      { ...ev, start, end, isAllDay: false, done: true },
+      cal,
+      jstDate(2026, 12, 22, 9),
+    );
+    expect(t!.status).toBe(TaskStatus.Done);
+  });
+
   it('maps a timed event to a read-only, non-counting task with its calendar', () => {
     const start = jstDate(2026, 12, 22, 10, 0);
     const end = jstDate(2026, 12, 22, 11, 30);

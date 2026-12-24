@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/useAuth';
 import { createCalendarClient, type CalendarEvent } from '@/lib/google/calendar';
 import type { Task } from '@/features/tasks/types';
+import { isNotionCalendar, patchTasklistItem } from '@/lib/notion/tasklist';
 import { beginEventEdit, endEventEdit, pendingEventEditCount } from '@/features/tasks/pendingEdits';
 
 export interface ExternalEventPatch {
@@ -11,8 +12,8 @@ export interface ExternalEventPatch {
 }
 
 /**
- * Changes an event of another of the user's Google calendars (title, or a
- * timed event's start/end) directly in that calendar. Shown at once
+ * Changes an event of another of the user's Google calendars, or a Notion
+ * Tasklist item (title, or a timed one's start/end), directly at its source. Shown at once
  * (optimistic), then re-read. Touches nothing in TaskDB.
  */
 export function useUpdateExternalEvent() {
@@ -26,6 +27,9 @@ export function useUpdateExternalEvent() {
   >({
     mutationFn: async ({ task, patch }) => {
       if (!client || !task.external) throw new Error('calendar unavailable');
+      if (isNotionCalendar(task.external.calendarId)) {
+        return patchTasklistItem(client, task.calendarEventId, patch);
+      }
       return createCalendarClient(client).patch(
         task.external.calendarId,
         task.calendarEventId,

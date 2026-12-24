@@ -8,6 +8,7 @@ import { fetchCalendarList, type CalendarListEntry } from '@/lib/google/calendar
 import { createCalendarClient, isWorkingLocation, type CalendarEvent } from '@/lib/google/calendar';
 import { GoogleApiError } from '@/lib/google/errors';
 import { env } from '@/lib/env';
+import { isNotionCalendar, listTasklist, notionTasklistCalendar } from '@/lib/notion/tasklist';
 import { addDays, formatJst, jstDate, startOfJstWeek } from '@/lib/time/jst';
 import { deriveMeetingTaskStatus } from '@/features/tasks/meetingStatus';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
@@ -35,13 +36,13 @@ export function useOtherCalendars() {
     staleTime: 10 * 60_000,
     retry: (count, err) => !(err instanceof GoogleApiError && err.status === 403) && count < 1,
   });
-  const others = useMemo(
-    () =>
-      (query.data ?? [])
-        .filter((c) => c.id !== env.taskchuteCalendarId && c.id !== env.meetingCalendarId)
-        .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name)),
-    [query.data],
-  );
+  const others = useMemo(() => {
+    const google = (query.data ?? [])
+      .filter((c) => c.id !== env.taskchuteCalendarId && c.id !== env.meetingCalendarId)
+      .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name));
+    const notion = notionTasklistCalendar();
+    return notion ? [...google, notion] : google;
+  }, [query.data]);
   const needsConsent = query.error instanceof GoogleApiError && query.error.status === 403;
   return { calendars: others, isLoading: query.isLoading, error: query.error, needsConsent };
 }
@@ -84,6 +85,17 @@ export function toDisplayTasks(ev: CalendarEvent, calendar: CalendarListEntry, n
     countsTowardWorkload: false,
     external,
   } satisfies Omit<Task, 'taskId' | 'estimateMinutes' | 'scheduledStartTime' | 'scheduledEndTime'>;
+  const tasks = toDisplayTasksByTime(ev, base, calendar, now);
+  // Done at its source (a Notion item set to 完了): shown as done whatever the time.
+  return ev.done ? tasks.map((t) => ({ ...t, status: TaskStatus.Done })) : tasks;
+}
+
+function toDisplayTasksByTime(
+  ev: CalendarEvent,
+  base: Omit<Task, 'taskId' | 'estimateMinutes' | 'scheduledStartTime' | 'scheduledEndTime'>,
+  calendar: CalendarListEntry,
+  now: Date,
+): Task[] {
   if (ev.isAllDay) {
     const out: Task[] = [];
     for (let d = ev.start; d < ev.end && out.length < 31; d = addDays(d, 1)) {
@@ -134,7 +146,12 @@ export function useDisplayTasks(ownTasks: Task[], dates: Date[], now: Date): Tas
     queries: shown.map((c) => ({
       queryKey: ['externalEvents', c.id, startKey, endKey],
       queryFn: async () =>
-        withPendingEventEdits(c.id, await createCalendarClient(client!).list(c.id, start, end)),
+        withPendingEventEdits(
+          c.id,
+          isNotionCalendar(c.id)
+            ? await listTasklist(client!, start, end)
+            : await createCalendarClient(client!).list(c.id, start, end),
+        ),
       enabled: !!client,
       staleTime: 60_000,
       refetchInterval: 5 * 60_000,

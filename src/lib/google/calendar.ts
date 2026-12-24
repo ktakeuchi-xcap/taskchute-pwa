@@ -24,6 +24,8 @@ export interface CalendarEvent {
   recurringEventId: string | null;
   /** Google's kind of event: 'default', 'workingLocation', 'outOfOffice', 'focusTime', … */
   eventType?: string;
+  /** Marked done at its source (a Notion Tasklist item set to 完了); Google events never are. */
+  done?: boolean;
 }
 
 /** A 勤務場所 (working location) entry: not a meeting, never on the timeline or in workload. */
