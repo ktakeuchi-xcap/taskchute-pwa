@@ -164,6 +164,7 @@ export function PillSelect({
         ? createPortal(
             <div
               ref={menuRef}
+              data-floating-menu
               role="dialog"
               aria-modal="true"
               aria-label={ariaLabel}

@@ -86,6 +86,8 @@ export function AnchoredCard({
       const target = e.target as HTMLElement;
       if (ref.current?.contains(target)) return;
       if (target.closest('[data-timeline]')) return;
+      // A menu the card opened floats outside it (portal); pressing in it is not "outside".
+      if (target.closest('[data-floating-menu]')) return;
       onClose();
     };
     window.addEventListener('keydown', onKey);
