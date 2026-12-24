@@ -12,7 +12,7 @@ import { withoutWorkingLocations } from './workingLocations';
 import { syncWaitingFromTasks } from './syncWaitingFromTasks';
 import { releaseSyncLock, tryAcquireSyncLock } from './syncLock';
 import { TASKS_QUERY_KEY } from '@/features/tasks/hooks/useTasks';
-import { withPendingTaskEdits } from '@/features/tasks/pendingEdits';
+import { editClock, withPendingTaskEdits } from '@/features/tasks/pendingEdits';
 import { WAITING_QUERY_KEY } from '@/features/waiting/hooks/useWaitingTasks';
 import { SYNC_MUTATION_KEY } from './syncMutationKey';
 import type { Task } from '@/features/tasks/types';
@@ -60,6 +60,8 @@ interface SyncMutationResult extends SyncSummary {
    * miss a row mid-write.
    */
   finalTasks: Task[];
+  /** editClock() when finalTasks was read (absent: taken from the cache, not read). */
+  finalReadAt?: number;
 }
 
 export function useSync() {
@@ -164,6 +166,7 @@ export function useSync() {
           // capture it — this becomes the new cache value directly (see
           // onSuccess), not just a trigger for yet another independently-
           // timed read.
+          const finalReadAt = editClock();
           const finalTasks = withoutWorkingLocations(await deps.taskRepository.listTasks());
 
           return {
@@ -179,6 +182,7 @@ export function useSync() {
               cal.deletionsSkippedForSafety + meetings.deletionsSkippedForSafety,
             existingMeetingRowsFound: meetings.existingMeetingRowsFound,
             finalTasks,
+            finalReadAt,
           };
         } finally {
           await releaseSyncLock(deps.sheets, deps.spreadsheetId).catch(() => {});
@@ -193,7 +197,7 @@ export function useSync() {
       }
     },
     onSuccess: (result) => {
-      qc.setQueryData(TASKS_QUERY_KEY, withPendingTaskEdits(result.finalTasks));
+      qc.setQueryData(TASKS_QUERY_KEY, withPendingTaskEdits(result.finalTasks, result.finalReadAt));
       qc.invalidateQueries({ queryKey: WAITING_QUERY_KEY });
     },
   });

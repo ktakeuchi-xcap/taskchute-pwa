@@ -59,9 +59,9 @@ export function useDeleteExternalEvent() {
             : [...old, before].sort((a, b) => a.start.getTime() - b.start.getTime()),
       );
     },
-    onSettled: (_data, _err, task, ctx) => {
+    onSettled: (_data, err, task, ctx) => {
       const calendarId = task.external?.calendarId ?? '';
-      if (ctx) endEventDelete(calendarId, task.calendarEventId, ctx.ticket);
+      if (ctx) endEventDelete(calendarId, task.calendarEventId, ctx.ticket, !err);
       if (pendingEventEditCount(calendarId) === 0) {
         qc.invalidateQueries({ queryKey: ['externalEvents', calendarId] });
       }

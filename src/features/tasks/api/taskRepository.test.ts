@@ -1156,3 +1156,105 @@ describe('TaskRepository', () => {
     });
   });
 });
+
+describe('TaskRepository — rapid successive edits on one device', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  /** Every call takes a moment, as over the network; the first write is the slowest. */
+  function slowSheets(state: SheetState) {
+    const base = createMockSheets(state);
+    const applied: ValueRange[][] = [];
+    let writes = 0;
+    return {
+      ...base,
+      applied,
+      async getValues(id: string, range: string) {
+        await sleep(2);
+        return base.getValues(id, range);
+      },
+      async updateRange(id: string, range: string, values: unknown[][]) {
+        await sleep(2);
+        return base.updateRange(id, range, values);
+      },
+      async batchUpdateValues(_id: string, data: ValueRange[]) {
+        await sleep(writes++ === 0 ? 40 : 2);
+        applied.push(data);
+      },
+    } as SheetsClient & { applied: ValueRange[][] };
+  }
+
+  function row(id: string): unknown[] {
+    const start = new Date('2026-05-19T09:00:00+09:00');
+    return [
+      id,
+      `task-${id}`,
+      '',
+      30,
+      dateToSheetSerial(start),
+      dateToSheetSerial(new Date(start.getTime() + 30 * 60_000)),
+      '',
+      '',
+      'Not Started',
+      `evt-${id}`,
+    ];
+  }
+
+  it('writes a task moved twice in quick succession in the order the moves were made', async () => {
+    const sheets = slowSheets({ TaskDB: [HEADER, row('tid-a')], Settings: [] });
+    const calendar = createMockCalendar();
+    const repo = createTaskRepository({
+      sheets,
+      calendar,
+      spreadsheetId: 'sid',
+      calendarId: 'cid',
+    });
+    const first = new Date('2026-05-19T10:00:00+09:00');
+    const second = new Date('2026-05-19T11:00:00+09:00');
+
+    await Promise.all([
+      repo.updateTask('tid-a', { taskName: 'A', estimateMinutes: 30, startTime: first }),
+      repo.updateTask('tid-a', { taskName: 'A', estimateMinutes: 30, startTime: second }),
+    ]);
+
+    const startCell = (batch: ValueRange[]) => batch[3]!.values[0]![0];
+    expect(sheets.applied.map(startCell)).toEqual([
+      formatDateForSheet(first),
+      formatDateForSheet(second),
+    ]);
+    expect(calendar.patches.map((p) => (p.patch as { start: Date }).start)).toEqual([
+      first,
+      second,
+    ]);
+  });
+
+  it('runs several tasks moved together one after another, none failing', async () => {
+    const sheets = slowSheets({
+      TaskDB: [HEADER, row('tid-a'), row('tid-b'), row('tid-c')],
+      Settings: [],
+    });
+    const repo = createTaskRepository({
+      sheets,
+      calendar: createMockCalendar(),
+      spreadsheetId: 'sid',
+      calendarId: 'cid',
+    });
+    const at = (h: number) => new Date(`2026-05-19T${h}:00:00+09:00`);
+    const results = await Promise.allSettled(
+      [10, 11, 12].flatMap((h) =>
+        ['tid-a', 'tid-b', 'tid-c'].map((id) =>
+          repo.updateTask(id, { taskName: id, estimateMinutes: 30, startTime: at(h) }),
+        ),
+      ),
+    );
+    expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
+    // The last write of each task is its last move.
+    const lastStart = new Map<string, unknown>();
+    for (const batch of sheets.applied)
+      lastStart.set(String(batch[0]!.range), batch[3]!.values[0]![0]);
+    expect([...lastStart.values()]).toEqual([
+      formatDateForSheet(at(12)),
+      formatDateForSheet(at(12)),
+      formatDateForSheet(at(12)),
+    ]);
+  });
+});

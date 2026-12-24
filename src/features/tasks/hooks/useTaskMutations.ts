@@ -96,8 +96,8 @@ export function useUpdateTask() {
         (old ?? []).map((t) => (t.taskId === taskId ? before : t)),
       );
     },
-    onSettled: (_data, _err, { taskId }, ctx) => {
-      if (ctx) endTaskEdit(taskId, ctx.ticket);
+    onSettled: (_data, err, { taskId }, ctx) => {
+      if (ctx) endTaskEdit(taskId, ctx.ticket, !err);
       if (!syncRunning(qc) && pendingTaskEditCount() === 0) {
         qc.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
       }
@@ -236,8 +236,8 @@ function useStatusChange(
         (old ?? []).map((t) => (t.taskId === taskId ? before : t)),
       );
     },
-    onSettled: (_data, _err, taskId, ctx) => {
-      if (ctx) endTaskEdit(taskId, ctx.ticket);
+    onSettled: (_data, err, taskId, ctx) => {
+      if (ctx) endTaskEdit(taskId, ctx.ticket, !err);
       if (!syncRunning(qc) && pendingTaskEditCount() === 0) {
         qc.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
       }
