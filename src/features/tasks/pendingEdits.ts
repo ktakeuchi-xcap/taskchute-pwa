@@ -22,6 +22,21 @@ const eventEdits = new Map<string, Pending<CalendarEvent>>();
 /** Events whose delete is in flight: kept off a fresh read until it settles. */
 const eventDeletes = new Map<string, number>();
 
+/**
+ * Edits / deletes saved a moment ago, with the clock value when they landed.
+ * A read that started before then may not contain them yet (it read the
+ * sheet / calendar first and returned after), so such a read gets them
+ * applied too; a read that started after them drops them.
+ */
+const settledTasks = new Map<string, Pending<Task>>();
+const settledEvents = new Map<string, Pending<CalendarEvent>>();
+const settledEventDeletes = new Map<string, number>();
+
+/** Take before a read starts; pass to withPending*Edits with its result. */
+export function editClock(): number {
+  return seq;
+}
+
 const eventKey = (calendarId: string, eventId: string) => `${calendarId}\u0000${eventId}`;
 
 /** Registers an edit of a task; returns its ticket for endTaskEdit. */
@@ -31,9 +46,18 @@ export function beginTaskEdit(taskId: string, patch: Partial<Task>): number {
   return seq;
 }
 
-/** Drops the edit (unless a newer edit of the same task replaced it). */
-export function endTaskEdit(taskId: string, ticket: number): void {
-  if (taskEdits.get(taskId)?.seq === ticket) taskEdits.delete(taskId);
+/**
+ * Drops the edit (unless a newer edit of the same task replaced it). `saved`:
+ * it was written, so a read already under way keeps it too (see settledTasks).
+ */
+export function endTaskEdit(taskId: string, ticket: number, saved = false): void {
+  const p = taskEdits.get(taskId);
+  if (p?.seq !== ticket) return;
+  taskEdits.delete(taskId);
+  if (saved) {
+    seq += 1;
+    settledTasks.set(taskId, { seq, patch: p.patch });
+  }
 }
 
 /** Whether a newer edit of the task was made after this ticket. */
@@ -46,12 +70,27 @@ export function pendingTaskEditCount(): number {
   return taskEdits.size;
 }
 
-/** A fresh task list with the still-pending edits applied on top. */
-export function withPendingTaskEdits(tasks: Task[]): Task[] {
-  if (taskEdits.size === 0) return tasks;
+/** Settled entries a read started at `readStartedAt` may lack; prunes the ones it has. */
+function settledSince<T>(
+  settled: Map<string, T>,
+  endedAt: (v: T) => number,
+  readStartedAt?: number,
+) {
+  if (readStartedAt === undefined) return null;
+  for (const [k, v] of settled) if (endedAt(v) <= readStartedAt) settled.delete(k);
+  return settled.size > 0 ? settled : null;
+}
+
+/**
+ * A fresh task list with the still-pending edits applied on top — and, given
+ * when the read started (editClock), the edits saved while it was under way.
+ */
+export function withPendingTaskEdits(tasks: Task[], readStartedAt?: number): Task[] {
+  const settled = settledSince(settledTasks, (v) => v.seq, readStartedAt);
+  if (taskEdits.size === 0 && !settled) return tasks;
   let changed = false;
   const out = tasks.map((t) => {
-    const p = taskEdits.get(t.taskId);
+    const p = taskEdits.get(t.taskId) ?? settled?.get(t.taskId);
     if (!p) return t;
     changed = true;
     return { ...t, ...p.patch };
@@ -70,9 +109,20 @@ export function beginEventEdit(
   return seq;
 }
 
-export function endEventEdit(calendarId: string, eventId: string, ticket: number): void {
+export function endEventEdit(
+  calendarId: string,
+  eventId: string,
+  ticket: number,
+  saved = false,
+): void {
   const k = eventKey(calendarId, eventId);
-  if (eventEdits.get(k)?.seq === ticket) eventEdits.delete(k);
+  const p = eventEdits.get(k);
+  if (p?.seq !== ticket) return;
+  eventEdits.delete(k);
+  if (saved) {
+    seq += 1;
+    settledEvents.set(k, { seq, patch: p.patch });
+  }
 }
 
 /** Registers a delete of an event; returns its ticket for endEventDelete. */
@@ -82,9 +132,19 @@ export function beginEventDelete(calendarId: string, eventId: string): number {
   return seq;
 }
 
-export function endEventDelete(calendarId: string, eventId: string, ticket: number): void {
+export function endEventDelete(
+  calendarId: string,
+  eventId: string,
+  ticket: number,
+  saved = false,
+): void {
   const k = eventKey(calendarId, eventId);
-  if (eventDeletes.get(k) === ticket) eventDeletes.delete(k);
+  if (eventDeletes.get(k) !== ticket) return;
+  eventDeletes.delete(k);
+  if (saved) {
+    seq += 1;
+    settledEventDeletes.set(k, seq);
+  }
 }
 
 /** Edits and deletes of the calendar's events still in flight. */
@@ -96,16 +156,28 @@ export function pendingEventEditCount(calendarId: string): number {
   return n;
 }
 
-/** A fresh event list of one calendar with the still-pending edits applied on top. */
+/**
+ * A fresh event list of one calendar with the still-pending edits applied on
+ * top — and, given when the read started (editClock), those saved meanwhile.
+ */
 export function withPendingEventEdits(
   calendarId: string,
   events: CalendarEvent[],
+  readStartedAt?: number,
 ): CalendarEvent[] {
-  if (eventEdits.size === 0 && eventDeletes.size === 0) return events;
+  const settled = settledSince(settledEvents, (v) => v.seq, readStartedAt);
+  const settledDeletes = settledSince(settledEventDeletes, (v) => v, readStartedAt);
+  if (eventEdits.size === 0 && eventDeletes.size === 0 && !settled && !settledDeletes) {
+    return events;
+  }
   return events
-    .filter((ev) => !eventDeletes.has(eventKey(calendarId, ev.id)))
+    .filter((ev) => {
+      const k = eventKey(calendarId, ev.id);
+      return !eventDeletes.has(k) && !settledDeletes?.has(k);
+    })
     .map((ev) => {
-      const p = eventEdits.get(eventKey(calendarId, ev.id));
+      const k = eventKey(calendarId, ev.id);
+      const p = eventEdits.get(k) ?? settled?.get(k);
       return p ? { ...ev, ...p.patch } : ev;
     });
 }
@@ -115,4 +187,7 @@ export function resetPendingEdits(): void {
   taskEdits.clear();
   eventEdits.clear();
   eventDeletes.clear();
+  settledTasks.clear();
+  settledEvents.clear();
+  settledEventDeletes.clear();
 }

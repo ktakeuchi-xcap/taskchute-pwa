@@ -4,6 +4,13 @@ import { createCalendarClient, type CalendarEvent } from '@/lib/google/calendar'
 import type { Task } from '@/features/tasks/types';
 import { isNotionCalendar, patchTasklistItem } from '@/lib/notion/tasklist';
 import { beginEventEdit, endEventEdit, pendingEventEditCount } from '@/features/tasks/pendingEdits';
+import { createKeyedSerialQueue } from '@/lib/serialQueue';
+
+/**
+ * One event's changes are sent one at a time, in order: moved twice in a row,
+ * its first position can't land after the second (and make it jump back).
+ */
+const eventQueue = createKeyedSerialQueue();
 
 export interface ExternalEventPatch {
   summary?: string;
@@ -31,13 +38,11 @@ export function useUpdateExternalEvent() {
   >({
     mutationFn: async ({ task, patch }) => {
       if (!client || !task.external) throw new Error('calendar unavailable');
-      if (isNotionCalendar(task.external.calendarId)) {
-        return patchTasklistItem(client, task.calendarEventId, patch);
-      }
-      return createCalendarClient(client).patch(
-        task.external.calendarId,
-        task.calendarEventId,
-        patch,
+      const { calendarId } = task.external;
+      return eventQueue(`${calendarId}:${task.calendarEventId}`, () =>
+        isNotionCalendar(calendarId)
+          ? patchTasklistItem(client, task.calendarEventId, patch)
+          : createCalendarClient(client).patch(calendarId, task.calendarEventId, patch),
       );
     },
     // Like useUpdateTask: pending while in flight (so a re-read doesn't undo
@@ -80,9 +85,9 @@ export function useUpdateExternalEvent() {
         (old) => old?.map((ev) => (ev.id === before.id ? before : ev)),
       );
     },
-    onSettled: (_data, _err, { task }, ctx) => {
+    onSettled: (_data, err, { task }, ctx) => {
       const calendarId = task.external?.calendarId ?? '';
-      if (ctx) endEventEdit(calendarId, task.calendarEventId, ctx.ticket);
+      if (ctx) endEventEdit(calendarId, task.calendarEventId, ctx.ticket, !err);
       if (pendingEventEditCount(calendarId) === 0) {
         qc.invalidateQueries({ queryKey: ['externalEvents', calendarId] });
       }
