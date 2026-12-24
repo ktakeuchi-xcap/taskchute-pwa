@@ -110,8 +110,12 @@ function formatMinutes(minutes: number): string {
 
 type ActiveKind = 'move' | 'resize-top' | 'resize-bottom' | 'create';
 
+/** Shift + drag from a block becomes a marquee after this many pixels (less: a Shift+click). */
+const MARQUEE_START_PX = 4;
+
 interface Gesture {
-  kind: ActiveKind | 'pending' | 'create-pending' | 'marquee';
+  /** marquee-pending: Shift pressed on a block — a marquee once dragged, else a Shift+click. */
+  kind: ActiveKind | 'pending' | 'create-pending' | 'marquee' | 'marquee-pending';
   /** null while creating. */
   task: Task | null;
   el: HTMLElement;
@@ -537,11 +541,28 @@ export function DayTimeline({
 
   const handleColumnPointerDown = (e: React.PointerEvent<HTMLElement>, renderCol: number) => {
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('[data-block]')) return; // a block handles its own
+    const marqueeKey = e.shiftKey && e.pointerType === 'mouse';
+    const onBlock = !!(e.target as HTMLElement).closest('[data-block]');
+    // A block handles its own press — except Shift, which may start a marquee from it.
+    if (onBlock && !marqueeKey) return;
     releaseTextFocus();
     const col = renderCol - peek;
     if (col < 0 || col >= n) return;
-    if (e.shiftKey && e.pointerType === 'mouse') {
+    if (marqueeKey && onBlock) {
+      // Not yet a marquee: let go without dragging and it's a Shift+click on
+      // the block (its onClick adds / removes it). No pointer capture until
+      // then, so that click still reaches the block.
+      e.preventDefault();
+      beginGesture(e, {
+        kind: 'marquee-pending',
+        task: null,
+        origCol: col,
+        origStart: 0,
+        origDuration: 0,
+      });
+      return;
+    }
+    if (marqueeKey) {
       // Shift + drag: draw a rectangle; every block it touches gets selected.
       e.preventDefault();
       beginGesture(e, { kind: 'marquee', task: null, origCol: col, origStart: 0, origDuration: 0 });
@@ -580,6 +601,15 @@ export function DayTimeline({
     if (!g || g.pointerId !== e.pointerId || g.el !== e.currentTarget) return;
     const dx = e.clientX - g.x0;
     const dy = e.clientY - g.y0;
+    if (g.kind === 'marquee-pending') {
+      if (Math.hypot(dx, dy) < MARQUEE_START_PX) return;
+      g.kind = 'marquee';
+      try {
+        g.el.setPointerCapture(g.pointerId);
+      } catch {
+        // pointer already gone
+      }
+    }
     if (g.kind === 'marquee') {
       const m = { x0: g.x0, y0: g.y0, x1: e.clientX, y1: e.clientY };
       setMarquee(m);
@@ -658,7 +688,8 @@ export function DayTimeline({
     if (!g || g.pointerId !== e.pointerId || g.el !== e.currentTarget) return;
     if (g.holdTimer != null) window.clearTimeout(g.holdTimer);
     gestureRef.current = null;
-    if (g.kind === 'pending') return; // a plain click on a block — handled by onClick
+    // A plain click / Shift+click on a block — handled by its onClick.
+    if (g.kind === 'pending' || g.kind === 'marquee-pending') return;
     if (g.kind === 'marquee') {
       setMarquee(null);
       const ids = multiRef.current;
