@@ -45,7 +45,7 @@ const at = (h: number) => new Date(`2026-12-23T${String(h).padStart(2, '0')}:00:
 const task = (id: string, h: number) =>
   ({ taskId: id, scheduledStartTime: at(h), scheduledEndTime: at(h + 1) }) as Task;
 const startOf = (tasks: Task[], id: string) =>
-  tasks.find((t) => t.taskId === id)!.scheduledStartTime.getHours();
+  tasks.find((t) => t.taskId === id)!.scheduledStartTime.getTime();
 
 describe('edits saved while a read was under way', () => {
   it('stay on a read that started before they were saved, and drop once a later read has them', () => {
@@ -78,8 +78,8 @@ describe('edits saved while a read was under way', () => {
     const readStartedAt = editClock();
     endTaskEdit('a', tA, true);
     const read = withPendingTaskEdits([task('a', 10), task('b', 11)], readStartedAt);
-    expect(startOf(read, 'a')).toBe(15);
-    expect(startOf(read, 'b')).toBe(16);
+    expect(startOf(read, 'a')).toBe(at(15).getTime());
+    expect(startOf(read, 'b')).toBe(at(16).getTime());
     endTaskEdit('b', tB, true);
   });
 
