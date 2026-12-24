@@ -1,4 +1,5 @@
 import { CalendarColor, type CalendarClient } from '@/lib/google/calendar';
+import { createSerialQueue } from '@/lib/serialQueue';
 import type { SheetsClient, ValueRange } from '@/lib/google/sheets';
 import { formatDateForSheet } from '@/lib/google/sheetDate';
 import {
@@ -101,6 +102,9 @@ function defaultGenerateId(): string {
   return `tid-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
 }
 
+/** Shared by every repository instance: one queue of TaskDB writes per device (tab). */
+const writeQueue = createSerialQueue();
+
 export function createTaskRepository(deps: TaskRepositoryDeps): TaskRepository {
   const { sheets, calendar, spreadsheetId, calendarId } = deps;
   const now = deps.now ?? (() => new Date());
@@ -120,13 +124,20 @@ export function createTaskRepository(deps: TaskRepositoryDeps): TaskRepository {
   // (see acquireSyncLockOrWait's doc comment) — rules out a concurrent sync
   // shifting row numbers out from under a mutation that read them earlier in
   // the same call.
-  async function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
-    await acquireSyncLockOrWait(sheets, spreadsheetId);
-    try {
-      return await fn();
-    } finally {
-      await releaseSyncLock(sheets, spreadsheetId).catch(() => {});
-    }
+  //
+  // On this device, writes also run one at a time, in the order they were
+  // made (writeQueue). The lock cell alone can't order them: two writes
+  // started close together can both see it free, and then a task moved twice
+  // in a row could have its first position land last, so it jumped back.
+  function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
+    return writeQueue(async () => {
+      await acquireSyncLockOrWait(sheets, spreadsheetId);
+      try {
+        return await fn();
+      } finally {
+        await releaseSyncLock(sheets, spreadsheetId).catch(() => {});
+      }
+    });
   }
 
   return {

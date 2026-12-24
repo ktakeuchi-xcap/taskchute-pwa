@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { withPendingEventEdits } from '@/features/tasks/pendingEdits';
+import { editClock, withPendingEventEdits } from '@/features/tasks/pendingEdits';
 import { usePendingDeleteStore } from '@/store/pendingDeleteStore';
 import { externalDeleteKey } from './useDeleteExternalEvent';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -133,8 +133,11 @@ export function useDisplayTasks(ownTasks: Task[], dates: Date[], now: Date): Tas
   const results = useQueries({
     queries: shown.map((c) => ({
       queryKey: ['externalEvents', c.id, startKey, endKey],
-      queryFn: async () =>
-        withPendingEventEdits(c.id, await createCalendarClient(client!).list(c.id, start, end)),
+      queryFn: async () => {
+        const readStartedAt = editClock();
+        const events = await createCalendarClient(client!).list(c.id, start, end);
+        return withPendingEventEdits(c.id, events, readStartedAt);
+      },
       enabled: !!client,
       staleTime: 60_000,
       refetchInterval: 5 * 60_000,
