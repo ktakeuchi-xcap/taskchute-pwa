@@ -4,8 +4,10 @@ import {
   CalendarDays,
   CircleDot,
   Clock,
+  ExternalLink,
   MoreHorizontal,
   Scale,
+  SquareCheck,
   Tag,
   Trash2,
   X,
@@ -25,7 +27,7 @@ import {
 import { useDeleteWithUndo } from '@/features/tasks/hooks/useDeleteWithUndo';
 import { useCategories } from '@/features/tasks/hooks/useCategories';
 import { useUpdateExternalEvent } from '@/features/calendars/useUpdateExternalEvent';
-import { isNotionCalendar } from '@/lib/notion/tasklist';
+import { isNotionCalendar, NOTION_STATUSES } from '@/lib/notion/tasklist';
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   [TaskStatus.NotStarted]: '未着手',
@@ -91,6 +93,8 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
   const isAllDay = isAllDayMeeting(task);
   /** An event from another Google calendar (title/time editable there if the account may). */
   const external = task.external ?? null;
+  /** A Notion Tasklist item's status / いつかやる / link. */
+  const notion = task.notion ?? null;
   const editableTask = !isMeeting;
   const editableTitle = editableTask || !!external?.writable;
   const editableTime = editableTask || (!!external?.writable && !isAllDay);
@@ -472,6 +476,63 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
             ) : null}
           </Section>
         )}
+
+        {/* Notion の Tasklist：ステータス・いつかやる・Notion で開く */}
+        {notion && external?.writable ? (
+          <Section>
+            <Row icon={<CircleDot className="h-3.5 w-3.5" />}>
+              <select
+                aria-label="ステータス"
+                value={notion.status ?? ''}
+                onChange={(e) =>
+                  externalMutation.mutate({ task, patch: { status: e.target.value } })
+                }
+                className={cn(field, 'max-w-full')}
+              >
+                {notion.status === null ? (
+                  <option value="" disabled>
+                    ステータスなし
+                  </option>
+                ) : null}
+                {notion.status !== null &&
+                !(NOTION_STATUSES as readonly string[]).includes(notion.status) ? (
+                  <option value={notion.status}>{notion.status}</option>
+                ) : null}
+                {NOTION_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <Row icon={<SquareCheck className="h-3.5 w-3.5" />}>
+              <label className="flex h-[26px] cursor-pointer items-center gap-2 rounded-md border border-transparent px-1.5 hover:border-[#3d3d3d]">
+                <input
+                  type="checkbox"
+                  checked={notion.someday}
+                  onChange={(e) =>
+                    externalMutation.mutate({ task, patch: { someday: e.target.checked } })
+                  }
+                  className="h-3.5 w-3.5 accent-[#f1c55d]"
+                />
+                いつかやる
+              </label>
+            </Row>
+            {notion.url ? (
+              <div className="px-3 pb-1.5 pt-1">
+                <a
+                  href={notion.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-[#3d3d3d] text-[12px] font-medium text-[#e6e6e6] hover:bg-[#2a2a2a]"
+                >
+                  Notionで開く
+                  <ExternalLink className="h-3.5 w-3.5 text-[#9b9b9b]" />
+                </a>
+              </div>
+            ) : null}
+          </Section>
+        ) : null}
 
         <Section>
           <Row icon={<CalendarDays className="h-3.5 w-3.5" />}>

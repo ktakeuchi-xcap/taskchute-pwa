@@ -9,6 +9,10 @@ export interface ExternalEventPatch {
   summary?: string;
   start?: Date;
   end?: Date;
+  /** Notion Tasklist items only. */
+  status?: string;
+  /** Notion Tasklist items only (いつかやる). */
+  someday?: boolean;
 }
 
 /**
@@ -42,16 +46,26 @@ export function useUpdateExternalEvent() {
     onMutate: async ({ task, patch }) => {
       const calendarId = task.external?.calendarId ?? '';
       const key = ['externalEvents', calendarId];
-      const fields: Partial<CalendarEvent> = {
-        ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
-        ...(patch.start ? { start: patch.start } : {}),
-        ...(patch.end ? { end: patch.end } : {}),
-      };
-      const ticket = beginEventEdit(calendarId, task.calendarEventId, fields);
       const before = qc
         .getQueriesData<CalendarEvent[]>({ queryKey: key })
         .flatMap(([, data]) => data ?? [])
         .find((ev) => ev.id === task.calendarEventId);
+      const notionBase = before?.notion ?? task.notion;
+      const fields: Partial<CalendarEvent> = {
+        ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
+        ...(patch.start ? { start: patch.start } : {}),
+        ...(patch.end ? { end: patch.end } : {}),
+        ...(notionBase && (patch.status !== undefined || patch.someday !== undefined)
+          ? {
+              notion: {
+                ...notionBase,
+                ...(patch.status !== undefined ? { status: patch.status } : {}),
+                ...(patch.someday !== undefined ? { someday: patch.someday } : {}),
+              },
+            }
+          : {}),
+      };
+      const ticket = beginEventEdit(calendarId, task.calendarEventId, fields);
       await qc.cancelQueries({ queryKey: key });
       qc.setQueriesData<CalendarEvent[]>({ queryKey: key }, (old) =>
         old?.map((ev) => (ev.id === task.calendarEventId ? { ...ev, ...fields } : ev)),

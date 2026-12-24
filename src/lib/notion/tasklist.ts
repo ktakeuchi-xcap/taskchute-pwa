@@ -1,6 +1,7 @@
 import type { AuthClient } from '@/lib/google/client';
 import type { CalendarListEntry } from '@/lib/google/calendarList';
 import type { CalendarEvent } from '@/lib/google/calendar';
+import type { EventTone } from '@/features/tasks/eventTone';
 import { env } from '@/lib/env';
 import { addDays, formatJst, jstDate } from '@/lib/time/jst';
 
@@ -21,17 +22,30 @@ export function notionTasklistCalendar(): CalendarListEntry | null {
   return {
     id: NOTION_TASKLIST_CALENDAR_ID,
     name: 'Tasklist（Notion）',
-    color: '#9a6dd7',
+    color: NOTION_TASKLIST_TONE.bar,
     primary: false,
     selected: true,
     writable: true,
   };
 }
 
+/** Block colors, measured from how the calendar app this UI follows draws the Tasklist. */
+export const NOTION_TASKLIST_TONE: EventTone = {
+  fill: '#4c4021',
+  bar: '#f1c55d',
+  title: '#fefabb',
+  sub: '#b3985a',
+  selectedText: '#ffffff',
+};
+
+/** The Tasklist's ステータス options, in its own order. */
+export const NOTION_STATUSES = ['未着手', '実行中', '完了', '中止'] as const;
+export const NOTION_STATUS_DONE = '完了';
+/** 中止 items stay off the timeline. */
+export const NOTION_STATUS_CANCELLED = '中止';
+
 /** A timed item with no end time is drawn this long. */
 const DEFAULT_MINUTES = 30;
-const STATUS_DONE = '完了';
-const STATUS_CANCELLED = '中止';
 
 export interface RelayItem {
   id: string;
@@ -42,6 +56,8 @@ export interface RelayItem {
   end: string | null;
   isDatetime: boolean;
   status: string | null;
+  someday?: boolean;
+  url?: string | null;
 }
 
 export class NotionRelayError extends Error {
@@ -58,9 +74,9 @@ function ymdToJst(ymd: string): Date {
   return jstDate(y!, m!, d!);
 }
 
-/** One Tasklist item as a calendar event; null for one not to show (cancelled). */
+/** One Tasklist item as a calendar event; null if its date can't be read. */
 export function toCalendarEvent(item: RelayItem): CalendarEvent | null {
-  if (!item.start || item.status === STATUS_CANCELLED) return null;
+  if (!item.start) return null;
   let start: Date;
   let end: Date;
   if (item.isDatetime) {
@@ -84,7 +100,7 @@ export function toCalendarEvent(item: RelayItem): CalendarEvent | null {
     selfResponseStatus: null,
     recurringEventId: null,
     eventType: 'default',
-    done: item.status === STATUS_DONE,
+    notion: { status: item.status, someday: !!item.someday, url: item.url ?? null },
   };
 }
 
@@ -134,9 +150,11 @@ export interface TasklistPatch {
   summary?: string;
   start?: Date;
   end?: Date;
+  status?: string;
+  someday?: boolean;
 }
 
-/** Changes an item's title, or its start/end (a timed item; the result is a range). */
+/** Changes an item's title, start/end (a timed item; the result is a range), status or いつかやる. */
 export async function patchTasklistItem(
   auth: AuthClient,
   id: string,
@@ -148,6 +166,8 @@ export async function patchTasklistItem(
     ...(patch.summary !== undefined ? { title: patch.summary } : {}),
     ...(patch.start ? { start: isoJst(patch.start) } : {}),
     ...(patch.start && patch.end ? { end: isoJst(patch.end) } : {}),
+    ...(patch.status !== undefined ? { status: patch.status } : {}),
+    ...(patch.someday !== undefined ? { someday: patch.someday } : {}),
   });
   const ev = toCalendarEvent(item);
   if (!ev) throw new NotionRelayError('Notion：更新後の項目を読めませんでした', 'notion_error');

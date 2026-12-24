@@ -1,4 +1,5 @@
 import { TaskSource, TaskStatus, type Task } from './types';
+import { isNotionCalendar, NOTION_TASKLIST_TONE } from '@/lib/notion/tasklist';
 
 /**
  * Colors for a task/meeting block on the dark day view, by status: not
@@ -104,6 +105,7 @@ export function toneFromCalendarColor(color: string): EventTone {
 
 /** The colors a block / row / panel uses for this task. */
 export function eventTone(task: Task): EventTone {
+  if (isNotionCalendar(task.external?.calendarId)) return NOTION_TASKLIST_TONE;
   return task.external
     ? toneFromCalendarColor(task.external.color)
     : EVENT_TONES[eventToneKey(task)];

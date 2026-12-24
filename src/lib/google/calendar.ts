@@ -24,8 +24,18 @@ export interface CalendarEvent {
   recurringEventId: string | null;
   /** Google's kind of event: 'default', 'workingLocation', 'outOfOffice', 'focusTime', … */
   eventType?: string;
-  /** Marked done at its source (a Notion Tasklist item set to 完了); Google events never are. */
-  done?: boolean;
+  /** Set only for an item of the Notion Tasklist (see lib/notion/tasklist.ts). */
+  notion?: NotionItemFields;
+}
+
+/** A Notion Tasklist item's own fields beyond title and time. */
+export interface NotionItemFields {
+  /** ステータス: 未着手 / 実行中 / 完了 / 中止 (null if unset). */
+  status: string | null;
+  /** いつかやる checkbox. */
+  someday: boolean;
+  /** The page in Notion. */
+  url: string | null;
 }
 
 /** A 勤務場所 (working location) entry: not a meeting, never on the timeline or in workload. */

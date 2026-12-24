@@ -8,7 +8,13 @@ import { fetchCalendarList, type CalendarListEntry } from '@/lib/google/calendar
 import { createCalendarClient, isWorkingLocation, type CalendarEvent } from '@/lib/google/calendar';
 import { GoogleApiError } from '@/lib/google/errors';
 import { env } from '@/lib/env';
-import { isNotionCalendar, listTasklist, notionTasklistCalendar } from '@/lib/notion/tasklist';
+import {
+  isNotionCalendar,
+  listTasklist,
+  NOTION_STATUS_CANCELLED,
+  NOTION_STATUS_DONE,
+  notionTasklistCalendar,
+} from '@/lib/notion/tasklist';
 import { addDays, formatJst, jstDate, startOfJstWeek } from '@/lib/time/jst';
 import { deriveMeetingTaskStatus } from '@/features/tasks/meetingStatus';
 import { TaskSource, TaskStatus, type Task } from '@/features/tasks/types';
@@ -84,10 +90,13 @@ export function toDisplayTasks(ev: CalendarEvent, calendar: CalendarListEntry, n
     recurringEventId: ev.recurringEventId,
     countsTowardWorkload: false,
     external,
+    ...(ev.notion ? { notion: ev.notion } : {}),
   } satisfies Omit<Task, 'taskId' | 'estimateMinutes' | 'scheduledStartTime' | 'scheduledEndTime'>;
   const tasks = toDisplayTasksByTime(ev, base, calendar, now);
   // Done at its source (a Notion item set to 完了): shown as done whatever the time.
-  return ev.done ? tasks.map((t) => ({ ...t, status: TaskStatus.Done })) : tasks;
+  return ev.notion?.status === NOTION_STATUS_DONE
+    ? tasks.map((t) => ({ ...t, status: TaskStatus.Done }))
+    : tasks;
 }
 
 function toDisplayTasksByTime(
@@ -170,6 +179,8 @@ export function useDisplayTasks(ownTasks: Task[], dates: Date[], now: Date): Tas
       (results[i]?.data ?? [])
         // Declined invitations stay off the day, as for the meeting calendar.
         .filter((ev) => ev.selfResponseStatus !== 'declined' && !isWorkingLocation(ev))
+        // A Notion item set to 中止 is off the day (as in Notion's own calendar views).
+        .filter((ev) => ev.notion?.status !== NOTION_STATUS_CANCELLED)
         // Deleted, still undoable: off the day until the undo window ends.
         .filter((ev) => !pendingIds.has(externalDeleteKey(c.id, ev.id)))
         .flatMap((ev) => toDisplayTasks(ev, c, now)),

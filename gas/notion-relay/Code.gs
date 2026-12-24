@@ -15,7 +15,7 @@
  *
  * 要求（POST、本文は JSON 文字列。Content-Type は text/plain にして事前確認を避ける）：
  *   { token, op: 'list',  from: ISO, to: ISO }
- *   { token, op: 'update', id, title?, start?, end? }   start/end は時刻つき ISO
+ *   { token, op: 'update', id, title?, start?, end?, status?, someday? }   start/end は時刻つき ISO
  *   { token, op: 'trash', id }
  * 応答：{ ok: true, result } または { ok: false, code, error }
  */
@@ -24,6 +24,8 @@ var NOTION_VERSION = '2025-09-03';
 var PROP_TITLE = '名前';
 var PROP_DATE = '日時';
 var PROP_STATUS = 'ステータス';
+var PROP_SOMEDAY = 'いつかやる';
+var STATUSES = ['未着手', '実行中', '完了', '中止'];
 var MAX_PAGES = 10;
 
 function doGet() {
@@ -129,6 +131,13 @@ function update_(req) {
   if (req.start) {
     properties[PROP_DATE] = { date: { start: req.start, end: req.end || null } };
   }
+  if (req.status !== undefined) {
+    if (STATUSES.indexOf(req.status) < 0) throw relayError_('bad_request', 'unknown status');
+    properties[PROP_STATUS] = { status: { name: req.status } };
+  }
+  if (typeof req.someday === 'boolean') {
+    properties[PROP_SOMEDAY] = { checkbox: req.someday };
+  }
   if (Object.keys(properties).length === 0) throw relayError_('bad_request', 'nothing to update');
   return toItem_(notion_('patch', '/pages/' + req.id, { properties: properties }));
 }
@@ -213,6 +222,7 @@ function toItem_(page) {
     end: date.end ? (isDatetime ? toIso_(date.end, date.time_zone) : date.end) : null,
     isDatetime: isDatetime,
     status: status ? status.name : null,
+    someday: !!(props[PROP_SOMEDAY] && props[PROP_SOMEDAY].checkbox),
     url: page.url || null,
   };
 }

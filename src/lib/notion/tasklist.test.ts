@@ -37,7 +37,7 @@ describe('toCalendarEvent', () => {
     expect(ev.isAllDay).toBe(false);
     expect(ev.start.toISOString()).toBe('2026-12-24T01:00:00.000Z');
     expect(ev.end.toISOString()).toBe('2026-12-24T02:30:00.000Z');
-    expect(ev.done).toBe(false);
+    expect(ev.notion).toEqual({ status: '未着手', someday: false, url: null });
   });
 
   it('gives a timed item without an end 30 minutes', () => {
@@ -64,20 +64,21 @@ describe('toCalendarEvent', () => {
     expect(ev.isAllDay).toBe(true);
     expect(ev.start.toISOString()).toBe('2026-12-23T15:00:00.000Z');
     expect(ev.end.toISOString()).toBe('2026-12-25T15:00:00.000Z');
-    expect(ev.done).toBe(true);
+    expect(ev.notion?.status).toBe('完了');
   });
 
-  it('drops cancelled items', () => {
-    expect(
-      toCalendarEvent({
-        id: 'p1',
-        title: 'x',
-        start: '2026-12-24',
-        end: null,
-        isDatetime: false,
-        status: '中止',
-      }),
-    ).toBeNull();
+  it('keeps status, いつかやる and the link (中止 is hidden later, on the timeline)', () => {
+    const ev = toCalendarEvent({
+      id: 'p1',
+      title: 'x',
+      start: '2026-12-24',
+      end: null,
+      isDatetime: false,
+      status: '中止',
+      someday: true,
+      url: 'https://www.notion.so/p1',
+    });
+    expect(ev?.notion).toEqual({ status: '中止', someday: true, url: 'https://www.notion.so/p1' });
   });
 });
 
@@ -187,6 +188,31 @@ describe('relay calls', () => {
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body);
     expect(body).toMatchObject({ op: 'update', id: 'p1', title: '新' });
     expect(body.start).toBeUndefined();
+  });
+
+  it('sends status and いつかやる changes', async () => {
+    fetchMock.mockResolvedValueOnce(
+      reply({
+        ok: true,
+        result: {
+          id: 'p1',
+          title: 'x',
+          start: '2026-12-24',
+          end: null,
+          isDatetime: false,
+          status: '完了',
+          someday: true,
+        },
+      }),
+    );
+    const ev = await patchTasklistItem(auth(), 'p1', { status: '完了', someday: true });
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({
+      op: 'update',
+      id: 'p1',
+      status: '完了',
+      someday: true,
+    });
+    expect(ev.notion).toMatchObject({ status: '完了', someday: true });
   });
 
   it('treats trashing an item already gone as done', async () => {

@@ -24,7 +24,13 @@ describe('toDisplayTasks', () => {
     const start = jstDate(2026, 12, 22, 10, 0);
     const end = jstDate(2026, 12, 22, 11, 0);
     const [t] = toDisplayTasks(
-      { ...ev, start, end, isAllDay: false, done: true },
+      {
+        ...ev,
+        start,
+        end,
+        isAllDay: false,
+        notion: { status: '完了', someday: false, url: null },
+      },
       cal,
       jstDate(2026, 12, 22, 9),
     );
