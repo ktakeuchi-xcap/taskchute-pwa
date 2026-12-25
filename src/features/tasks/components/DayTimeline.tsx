@@ -3,7 +3,7 @@ import { addDays } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { formatJst, jstDate, jstIsoDayOfWeek, WEEKDAY_JA } from '@/lib/time/jst';
 import { TaskSource, type Task } from '@/features/tasks/types';
-import { drawnAtActual, isDrawnAtActual } from '@/features/tasks/timelineTimes';
+import { canMoveOnTimeline, drawnAtActual } from '@/features/tasks/timelineTimes';
 import { isAllDayMeeting } from '@/features/tasks/meetingStatus';
 import { layoutDayTimeline } from '@/features/tasks/dayTimelineLayout';
 import {
@@ -483,13 +483,7 @@ export function DayTimeline({
   // Own tasks, and timed events of another calendar the account can edit.
   // Meeting-calendar meetings follow their calendar (synced), so they stay put.
   const isEditable = (task: Task, renderCol: number) =>
-    !!onChangeTime &&
-    !isDrawnAtActual(task) &&
-    (task.external
-      ? task.external.writable && !isAllDayMeeting(task)
-      : task.source !== TaskSource.Meeting) &&
-    renderCol - peek >= 0 &&
-    renderCol - peek < n;
+    !!onChangeTime && canMoveOnTimeline(task) && renderCol - peek >= 0 && renderCol - peek < n;
 
   const beginGesture = (
     e: React.PointerEvent<HTMLElement>,
@@ -775,13 +769,7 @@ export function DayTimeline({
 
   /** Selected tasks that can be moved (own tasks, editable calendar events). */
   const groupMembers = (ids: ReadonlySet<string>) =>
-    tasks.filter(
-      (t) =>
-        ids.has(t.taskId) &&
-        !isAllDayMeeting(t) &&
-        !isDrawnAtActual(t) &&
-        (t.external ? t.external.writable : t.source !== TaskSource.Meeting),
-    );
+    tasks.filter((t) => ids.has(t.taskId) && canMoveOnTimeline(t));
 
   const deleteSelected = () => {
     const own = deletableOf(tasks, multiRef.current);
