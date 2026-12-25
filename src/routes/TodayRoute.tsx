@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
-import { HeaderActions, HeaderAside, HeaderTitle } from '@/components/HeaderSlot';
+import { HeaderActions, HeaderAside, HeaderLead, HeaderTitle } from '@/components/HeaderSlot';
 import { useFillViewportHeight } from '@/hooks/useFillViewportHeight';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
 import {
@@ -12,7 +12,7 @@ import {
 import { useWaitingTasks } from '@/features/waiting/hooks/useWaitingTasks';
 import { WaitingTaskListItems } from '@/features/waiting/components/WaitingTaskListItems';
 import { DayTimeline } from '@/features/tasks/components/DayTimeline';
-import { NowPanel } from '@/features/tasks/components/NowPanel';
+import { NowBar } from '@/features/tasks/components/NowBar';
 import { TaskActionSheet } from '@/features/tasks/components/TaskActionSheet';
 import { TaskList } from '@/features/tasks/components/TaskList';
 import { ViewToggle } from '@/features/tasks/components/ViewToggle';
@@ -243,16 +243,6 @@ export function TodayRoute() {
     return () => window.removeEventListener('keydown', onKey);
   }, [days, setDays, setTodayView]);
 
-  const nowPanel = todayShown ? (
-    <NowPanel
-      currentTasks={todayP.currentTasks}
-      currentMeeting={todayP.currentMeeting}
-      next={todayP.next}
-      nextManual={todayP.nextManual}
-      allDone={todayP.allDone}
-    />
-  ) : null;
-
   const selectedTask = selection
     ? (displayTasks.find((t) => t.taskId === selection.taskId) ?? null)
     : null;
@@ -260,6 +250,16 @@ export function TodayRoute() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <HeaderTitle>{formatJst(date, 'yyyy M月')}</HeaderTitle>
+      {/* いま進行中のもの：ヘッダー上段の空きに1行で（カレンダーに重ねず、高さも取らない） */}
+      <HeaderLead>
+        <NowBar
+          currentTasks={todayP.currentTasks}
+          currentMeeting={todayP.currentMeeting}
+          next={todayP.next}
+          nextManual={todayP.nextManual}
+          allDone={todayP.allDone}
+        />
+      </HeaderLead>
       <HeaderActions>
         <CalendarVisibilityMenu />
         <label
@@ -343,13 +343,6 @@ export function TodayRoute() {
             }}
             draft={addSheetOpen ? addPrefill : null}
             onShiftDays={(delta) => setDayOffset((d) => d + delta)}
-            overlay={
-              nowPanel ? (
-                <div className="pointer-events-none absolute left-[68px] right-2 top-1.5 z-10 max-w-[400px]">
-                  {nowPanel}
-                </div>
-              ) : null
-            }
           />
         </div>
       ) : (
@@ -361,8 +354,6 @@ export function TodayRoute() {
             !dayColumns && 'md:mx-auto md:w-full md:max-w-[720px]',
           )}
         >
-          {todayShown ? <div className="md:mx-auto md:max-w-[720px]">{nowPanel}</div> : null}
-
           <div
             className={dayColumns ? 'grid items-start gap-3' : 'space-y-5'}
             style={

@@ -48,8 +48,6 @@ interface DayTimelineProps {
   draft?: DraftSlot | null;
   /** Enables horizontal swipe / trackpad scroll between days; called with the number of days to move. */
   onShiftDays?: (delta: number) => void;
-  /** Rendered over the top of the scrolling grid (e.g. the 今日 tab's floating current-task panel). */
-  overlay?: ReactNode;
   /** Shows the "JST ・ 火 [22]" row above the 終日 row (the 今日 tab; 予定 has its own week strip). */
   showDayHeader?: boolean;
   /** Enables Delete / Backspace (⌘ too; and the bar's 削除) for the selected task(s). */
@@ -188,7 +186,6 @@ export function DayTimeline({
   onCreate,
   draft = null,
   onShiftDays,
-  overlay,
   showDayHeader = false,
   onDeleteTasks,
 }: DayTimelineProps) {
@@ -1067,7 +1064,6 @@ export function DayTimeline({
             </div>
           </div>
         </div>
-        {overlay}
       </div>
       {marquee ? (
         <div

@@ -38,9 +38,10 @@ export function AppShell({ children }: AppShellProps) {
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
   const [asideEl, setAsideEl] = useState<HTMLElement | null>(null);
+  const [leadEl, setLeadEl] = useState<HTMLElement | null>(null);
   const slots = useMemo(
-    () => ({ title: titleEl, actions: actionsEl, aside: asideEl }),
-    [titleEl, actionsEl, asideEl],
+    () => ({ title: titleEl, actions: actionsEl, aside: asideEl, lead: leadEl }),
+    [titleEl, actionsEl, asideEl, leadEl],
   );
 
   // A background failure would otherwise be silent, so the banner is derived
@@ -84,15 +85,16 @@ export function AppShell({ children }: AppShellProps) {
           className="sticky top-0 z-20 bg-background"
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
-          <div className="flex h-10 items-center justify-end pr-1.5">
-            <div ref={setActionsEl} className="flex items-center" />
+          <div className="flex h-10 items-center pr-1.5">
+            <div ref={setLeadEl} className="flex min-w-0 flex-1 items-center pl-3" />
+            <div ref={setActionsEl} className="flex flex-shrink-0 items-center" />
             <button
               type="button"
               onClick={toggleChecklist}
               aria-label={`チェックリスト（未完了${checklistLeft}件）`}
               aria-expanded={checklistOpen}
               title="チェックリスト（L）"
-              className="flex h-11 w-10 items-center justify-center"
+              className="flex h-11 w-10 flex-shrink-0 items-center justify-center"
             >
               <span
                 className={cn(
@@ -114,7 +116,7 @@ export function AppShell({ children }: AppShellProps) {
               disabled={sync.isPending}
               aria-label={syncLabel}
               title={syncLabel}
-              className="flex h-11 w-10 items-center justify-center"
+              className="flex h-11 w-10 flex-shrink-0 items-center justify-center"
             >
               <span className="flex h-[27px] w-7 items-center justify-center rounded-md border border-[#303030] bg-[#262626] text-[#a3a3a3]">
                 <RefreshCw className={cn('h-[13px] w-[13px]', sync.isPending && 'animate-spin')} />

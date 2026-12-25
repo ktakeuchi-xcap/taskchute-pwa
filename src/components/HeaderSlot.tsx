@@ -21,3 +21,11 @@ export function HeaderActions({ children }: { children: ReactNode }) {
 export function HeaderAside({ children }: { children: ReactNode }) {
   return <HeaderPortal slot="aside">{children}</HeaderPortal>;
 }
+
+/**
+ * Placed in the header's top row, in the free space left of its buttons:
+ * takes only what the buttons leave (they never shrink), adds no height.
+ */
+export function HeaderLead({ children }: { children: ReactNode }) {
+  return <HeaderPortal slot="lead">{children}</HeaderPortal>;
+}
