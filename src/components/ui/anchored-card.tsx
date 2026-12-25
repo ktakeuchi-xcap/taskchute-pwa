@@ -75,7 +75,21 @@ export function AnchoredCard({
       if (e.propertyName.startsWith('padding')) place();
     };
     window.addEventListener('transitionend', onTransitionEnd);
-    return () => window.removeEventListener('transitionend', onTransitionEnd);
+    // Its content grew or shrank after opening (details read in later, a list
+    // expanded), or the window was resized: place it again so it stays whole
+    // on screen, top and bottom.
+    window.addEventListener('resize', place);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    const el = ref.current;
+    if (observer && el) {
+      observer.observe(el);
+      for (const child of Array.from(el.children)) observer.observe(child);
+    }
+    return () => {
+      window.removeEventListener('transitionend', onTransitionEnd);
+      window.removeEventListener('resize', place);
+      observer?.disconnect();
+    };
   }, [anchorProp, layoutKey]);
 
   useLayoutEffect(() => {

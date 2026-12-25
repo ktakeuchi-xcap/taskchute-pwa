@@ -5,6 +5,7 @@ import type { Task } from '@/features/tasks/types';
 import { isNotionCalendar, patchTasklistItem } from '@/lib/notion/tasklist';
 import { beginEventEdit, endEventEdit, pendingEventEditCount } from '@/features/tasks/pendingEdits';
 import { createKeyedSerialQueue } from '@/lib/serialQueue';
+import { assertSingleOccurrence } from './singleOccurrence';
 
 /**
  * One event's changes are sent one at a time, in order: moved twice in a row,
@@ -39,6 +40,7 @@ export function useUpdateExternalEvent() {
     mutationFn: async ({ task, patch }) => {
       if (!client || !task.external) throw new Error('calendar unavailable');
       const { calendarId } = task.external;
+      if (!isNotionCalendar(calendarId)) assertSingleOccurrence(task);
       return eventQueue(`${calendarId}:${task.calendarEventId}`, () =>
         isNotionCalendar(calendarId)
           ? patchTasklistItem(client, task.calendarEventId, patch)

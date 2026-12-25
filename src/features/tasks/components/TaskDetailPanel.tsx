@@ -30,6 +30,8 @@ import { useUpdateExternalEvent } from '@/features/calendars/useUpdateExternalEv
 import { isNotionCalendar, NOTION_STATUS_GROUPS } from '@/lib/notion/tasklist';
 import { PillSelect } from '@/components/ui/pill-select';
 import { categoryPillGroups } from '@/features/tasks/categoryColors';
+import { useEventDetails } from '@/features/calendars/useEventDetails';
+import { EventDetailsSection } from './EventDetailsSection';
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   [TaskStatus.NotStarted]: '未着手',
@@ -90,6 +92,7 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
   const externalMutation = useUpdateExternalEvent();
   const deleteWithUndo = useDeleteWithUndo();
   const categoriesQuery = useCategories();
+  const detailsQuery = useEventDetails(task);
 
   const isMeeting = task.source === TaskSource.Meeting;
   const isAllDay = isAllDayMeeting(task);
@@ -204,11 +207,18 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
 
   const setCategory = (value: string) => {
     if (editableTask) saveTask({ category: value || null });
-    else meetingCategoryMutation.mutate({ taskId: task.taskId, category: value || null, scope });
+    else {
+      meetingCategoryMutation.mutate({ taskId: task.taskId, category: value || null, scope });
+      // A choice to reach other occurrences counts for this one change only.
+      setScope(MeetingCategoryScope.This);
+    }
   };
   const setCounts = (counts: boolean) => {
     if (editableTask) saveTask({ countsTowardWorkload: counts });
-    else meetingWorkloadMutation.mutate({ taskId: task.taskId, counts, scope });
+    else {
+      meetingWorkloadMutation.mutate({ taskId: task.taskId, counts, scope });
+      setScope(MeetingCategoryScope.This);
+    }
   };
 
   const menuRef = useRef<HTMLDivElement>(null);
@@ -370,6 +380,9 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
           </Row>
         </Section>
 
+        {/* 参加者 / ビデオ通話 / 場所 / 説明（Google カレンダーから読むだけ） */}
+        {detailsQuery.data ? <EventDetailsSection details={detailsQuery.data} /> : null}
+
         {external ? null : (
           <Section>
             {/* 状態 */}
@@ -520,13 +533,26 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
               />
               {external ? external.calendarName : isMeeting ? '会議カレンダー' : 'TaskChute'}
             </span>
+            {detailsQuery.data?.htmlLink ? (
+              <a
+                href={detailsQuery.data.htmlLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-auto inline-flex h-6 flex-shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-[#9b9b9b] hover:bg-[#2a2a2a] hover:text-[#d4d4d4]"
+              >
+                Google カレンダーで開く
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            ) : null}
           </Row>
           {external ? (
             <Note>
               {isNotionCalendar(external.calendarId)
                 ? 'Notion の Tasklist を直接変更します（削除は Notion のゴミ箱へ）。工数には計上しません'
                 : external.writable
-                  ? 'Google カレンダーの予定を直接変更します。工数には計上しません'
+                  ? task.recurringEventId
+                    ? 'Google カレンダーの予定を直接変更します（繰り返し予定は、この回だけ）。工数には計上しません'
+                    : 'Google カレンダーの予定を直接変更します。工数には計上しません'
                   : '表示のみ（このカレンダーは編集できません）。工数には計上しません'}
             </Note>
           ) : isMeeting ? (
