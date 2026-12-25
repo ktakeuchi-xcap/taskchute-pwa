@@ -32,7 +32,7 @@ export function ViewToggle({ value, onChange, className }: ViewToggleProps) {
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'relative flex-1 rounded-[4px] px-2.5 text-[12px] font-medium transition-colors',
+            'relative flex-1 whitespace-nowrap rounded-[4px] px-2.5 text-[12px] font-medium transition-colors',
             "before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
             value === o.value
               ? 'bg-[#3a3a3a] text-[#e6e6e6]'

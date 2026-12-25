@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
-import { HeaderActions, HeaderAside, HeaderLead, HeaderTitle } from '@/components/HeaderSlot';
+import { HeaderActions, HeaderAside, HeaderTitle } from '@/components/HeaderSlot';
 import { useFillViewportHeight } from '@/hooks/useFillViewportHeight';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
 import {
@@ -250,16 +250,6 @@ export function TodayRoute() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <HeaderTitle>{formatJst(date, 'yyyy M月')}</HeaderTitle>
-      {/* いま進行中のもの：ヘッダー上段の空きに1行で（カレンダーに重ねず、高さも取らない） */}
-      <HeaderLead>
-        <NowBar
-          currentTasks={todayP.currentTasks}
-          currentMeeting={todayP.currentMeeting}
-          next={todayP.next}
-          nextManual={todayP.nextManual}
-          allDone={todayP.allDone}
-        />
-      </HeaderLead>
       <HeaderActions>
         <CalendarVisibilityMenu />
         <label
@@ -310,8 +300,16 @@ export function TodayRoute() {
         </HeaderAside>
       ) : null}
 
-      <div className="flex-shrink-0 px-3 pb-2">
-        <ViewToggle value={todayView} onChange={setTodayView} className="md:max-w-[320px]" />
+      {/* 表示の切り替え＋いま進行中のもの（同じ1行。カレンダーに重ねず、高さも増やさない） */}
+      <div className="flex flex-shrink-0 items-center gap-2 px-3 pb-2">
+        <ViewToggle value={todayView} onChange={setTodayView} className="md:w-[320px]" />
+        <NowBar
+          currentTasks={todayP.currentTasks}
+          currentMeeting={todayP.currentMeeting}
+          next={todayP.next}
+          nextManual={todayP.nextManual}
+          allDone={todayP.allDone}
+        />
       </div>
 
       {tasksQuery.isLoading ? (
