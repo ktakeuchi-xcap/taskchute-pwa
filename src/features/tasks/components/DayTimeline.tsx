@@ -48,8 +48,6 @@ interface DayTimelineProps {
   draft?: DraftSlot | null;
   /** Enables horizontal swipe / trackpad scroll between days; called with the number of days to move. */
   onShiftDays?: (delta: number) => void;
-  /** Rendered over the top of the scrolling grid (e.g. the 今日 tab's floating current-task panel). */
-  overlay?: ReactNode;
   /** Shows the "JST ・ 火 [22]" row above the 終日 row (the 今日 tab; 予定 has its own week strip). */
   showDayHeader?: boolean;
   /** Enables Delete / Backspace (⌘ too; and the bar's 削除) for the selected task(s). */
@@ -69,6 +67,10 @@ const MIN_BLOCK_HEIGHT_PX = 9 + BLOCK_GAP_PX;
 /** Below this a selected block keeps only a thin bottom resize band (the rest moves it). */
 const SHORT_BLOCK_PX = 18;
 /** Events this long or longer get a second line (start–end); shorter ones put the start time after the title. */
+/** A two-line block's title: top padding, line height, and the time line under it (px). */
+const TITLE_TOP_PX = 2.5;
+const TITLE_LINE_PX = 13;
+const TIME_LINE_PX = 12;
 const TWO_LINE_MIN_MINUTES = 45;
 const DEFAULT_SCROLL_HOUR = 7;
 /** Indent per nesting level for an event drawn on top of an earlier one. */
@@ -188,7 +190,6 @@ export function DayTimeline({
   onCreate,
   draft = null,
   onShiftDays,
-  overlay,
   showDayHeader = false,
   onDeleteTasks,
 }: DayTimelineProps) {
@@ -1067,7 +1068,6 @@ export function DayTimeline({
             </div>
           </div>
         </div>
-        {overlay}
       </div>
       {marquee ? (
         <div
@@ -1207,9 +1207,19 @@ function Block({
   const range = `${start}–${formatJst(task.scheduledEndTime, 'HH:mm')}`;
   const titleColor = selected ? tone.selectedText : tone.title;
   const subColor = selected ? tone.selectedText : tone.sub;
+  // A tall enough block shows as much of the title as fits (wrapped), with the time below it.
+  const titleLines = Math.max(
+    1,
+    Math.floor((blockHeight - TITLE_TOP_PX - TIME_LINE_PX) / TITLE_LINE_PX),
+  );
   const chip = (
     <>
-      {task.notion ? <NotionStatusIcon status={task.notion.status} className="mr-1" /> : null}
+      {task.notion ? (
+        <NotionStatusIcon
+          status={task.notion.status}
+          className="mr-1 inline-block align-[-1.5px]"
+        />
+      ) : null}
       {task.category ? <CategoryChip name={task.category} className="mr-1" /> : null}
     </>
   );
@@ -1264,11 +1274,16 @@ function Block({
       {twoLine ? (
         <span className="block pl-2 pr-1.5 pt-[2.5px]" style={{ opacity: textOpacity }}>
           <span
-            className="flex min-w-0 items-center text-[10.5px] font-medium leading-[13px]"
-            style={{ color: titleColor }}
+            className="overflow-hidden text-[10.5px] font-medium leading-[13px] [overflow-wrap:anywhere]"
+            style={{
+              color: titleColor,
+              display: '-webkit-box',
+              WebkitBoxOrient: 'vertical',
+              WebkitLineClamp: titleLines,
+            }}
           >
             {chip}
-            <span className="truncate">{task.taskName}</span>
+            {task.taskName}
           </span>
           <span
             className="block truncate text-[9.5px] leading-3 tabular-nums"

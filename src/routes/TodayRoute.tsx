@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
-import { HeaderActions, HeaderAside, HeaderTitle } from '@/components/HeaderSlot';
+import { HeaderActions, HeaderAside, HeaderTitle, HeaderToolbar } from '@/components/HeaderSlot';
 import { useFillViewportHeight } from '@/hooks/useFillViewportHeight';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
 import {
@@ -12,7 +12,7 @@ import {
 import { useWaitingTasks } from '@/features/waiting/hooks/useWaitingTasks';
 import { WaitingTaskListItems } from '@/features/waiting/components/WaitingTaskListItems';
 import { DayTimeline } from '@/features/tasks/components/DayTimeline';
-import { NowPanel } from '@/features/tasks/components/NowPanel';
+import { NowBar } from '@/features/tasks/components/NowBar';
 import { TaskActionSheet } from '@/features/tasks/components/TaskActionSheet';
 import { TaskList } from '@/features/tasks/components/TaskList';
 import { ViewToggle } from '@/features/tasks/components/ViewToggle';
@@ -243,23 +243,17 @@ export function TodayRoute() {
     return () => window.removeEventListener('keydown', onKey);
   }, [days, setDays, setTodayView]);
 
-  const nowPanel = todayShown ? (
-    <NowPanel
-      currentTasks={todayP.currentTasks}
-      currentMeeting={todayP.currentMeeting}
-      next={todayP.next}
-      nextManual={todayP.nextManual}
-      allDone={todayP.allDone}
-    />
-  ) : null;
-
   const selectedTask = selection
     ? (displayTasks.find((t) => t.taskId === selection.taskId) ?? null)
     : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <HeaderTitle>{formatJst(date, 'yyyy M月')}</HeaderTitle>
+      <HeaderTitle>
+        {/* Narrow: the month alone, beside the buttons. */}
+        <span className="md:hidden">{formatJst(date, 'M月')}</span>
+        <span className="hidden md:inline">{formatJst(date, 'yyyy M月')}</span>
+      </HeaderTitle>
       <HeaderActions>
         <CalendarVisibilityMenu />
         <label
@@ -295,24 +289,40 @@ export function TodayRoute() {
       </HeaderActions>
       {todayShown && dayEnd.remainingMinutes > 0 ? (
         <HeaderAside>
-          終了見込み <span className="text-[#d4d4d4]">{formatJst(dayEnd.endsAt, 'HH:mm')}</span>
-          ・残り
-          {dayEnd.remainingMinutes}分
+          {/* Narrow: just the time, to leave room for the running task beside it. */}
+          <span className="hidden md:inline">終了見込み </span>
+          <span className="text-[#d4d4d4]">{formatJst(dayEnd.endsAt, 'HH:mm')}</span>
+          <span className="md:hidden">終了</span>
+          <span className="hidden md:inline">・残り{dayEnd.remainingMinutes}分</span>
         </HeaderAside>
       ) : otherDayEnd ? (
         <HeaderAside>
-          {formatJst(date, 'M/d')} の終了見込み{' '}
+          <span className="hidden md:inline">{formatJst(date, 'M/d')} の終了見込み </span>
           <span className="text-[#d4d4d4]">
             {formatJst(otherDayEnd.endsAt, 'HH:mm')}
             {formatJst(otherDayEnd.endsAt, 'yyyy-MM-dd') !== dayKey ? '（翌日）' : ''}
           </span>
-          ・計{otherDayEnd.remainingMinutes}分
+          <span className="md:hidden">終了</span>
+          <span className="hidden md:inline">・計{otherDayEnd.remainingMinutes}分</span>
         </HeaderAside>
       ) : null}
 
-      <div className="flex-shrink-0 px-3 pb-2">
-        <ViewToggle value={todayView} onChange={setTodayView} className="md:max-w-[320px]" />
-      </div>
+      {/* 表示の切り替え＋いま進行中のもの：ヘッダー2行目（カレンダーに重ねず、行も増やさない） */}
+      <HeaderToolbar>
+        <ViewToggle
+          value={todayView}
+          onChange={setTodayView}
+          iconsOnNarrow
+          className="md:w-[240px]"
+        />
+        <NowBar
+          currentTasks={todayP.currentTasks}
+          currentMeeting={todayP.currentMeeting}
+          next={todayP.next}
+          nextManual={todayP.nextManual}
+          allDone={todayP.allDone}
+        />
+      </HeaderToolbar>
 
       {tasksQuery.isLoading ? (
         <div className="mx-3 rounded-md border border-dashed border-border p-6 text-center text-[12px] text-muted-foreground">
@@ -343,13 +353,6 @@ export function TodayRoute() {
             }}
             draft={addSheetOpen ? addPrefill : null}
             onShiftDays={(delta) => setDayOffset((d) => d + delta)}
-            overlay={
-              nowPanel ? (
-                <div className="pointer-events-none absolute left-[68px] right-2 top-1.5 z-10 max-w-[400px]">
-                  {nowPanel}
-                </div>
-              ) : null
-            }
           />
         </div>
       ) : (
@@ -361,8 +364,6 @@ export function TodayRoute() {
             !dayColumns && 'md:mx-auto md:w-full md:max-w-[720px]',
           )}
         >
-          {todayShown ? <div className="md:mx-auto md:max-w-[720px]">{nowPanel}</div> : null}
-
           <div
             className={dayColumns ? 'grid items-start gap-3' : 'space-y-5'}
             style={
