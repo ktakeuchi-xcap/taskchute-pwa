@@ -70,3 +70,20 @@ describe('NowBar', () => {
     expect(startMutate).toHaveBeenCalledWith('b');
   });
 });
+
+describe('NowBar — elapsed against the estimate', () => {
+  it('shows both in the same mm:ss form', () => {
+    const running = { ...task('a', '資料作成', TaskStatus.InProgress), estimateMinutes: 60 };
+    running.actualStartTime = new Date(Date.now() - (13 * 60 + 38) * 1000);
+    render(
+      <NowBar
+        currentTasks={[running]}
+        currentMeeting={null}
+        next={null}
+        nextManual={null}
+        allDone={false}
+      />,
+    );
+    expect(screen.getByLabelText(/^経過/).textContent).toBe('13:38/60:00');
+  });
+});

@@ -2,7 +2,16 @@ import { formatJst } from '@/lib/time/jst';
 import { TaskSource, type Task } from '@/features/tasks/types';
 import { useEndTask, useStartTask } from '@/features/tasks/hooks/useTaskMutations';
 import { EVENT_TONES } from '@/features/tasks/eventTone';
-import { formatElapsed, useElapsedSeconds } from '@/features/tasks/elapsed';
+import { useElapsedSeconds } from '@/features/tasks/elapsed';
+
+/**
+ * Minutes:seconds, minutes not rolled into hours — elapsed and its estimate
+ * read in the same unit (13:38 / 60:00, 95:12 / 120:00).
+ */
+function formatMinSec(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
 
 interface NowBarProps {
   /** In-progress manual tasks (several can run in parallel). */
@@ -94,13 +103,13 @@ function RunningTask({
       <Title>{task.taskName}</Title>
       <span
         className="flex-shrink-0 text-[11px] tabular-nums text-[#ececec] md:text-[12px]"
-        aria-label={`経過 ${formatElapsed(sec)}／見積 ${task.estimateMinutes}分`}
+        aria-label={`経過 ${formatMinSec(sec)}／見積 ${task.estimateMinutes}分`}
         title={`${formatJst(startedAt, 'HH:mm')}開始・見積${task.estimateMinutes}分`}
       >
-        {formatElapsed(sec)}
+        {formatMinSec(sec)}
         <span className={ratio > 1 ? 'text-[#df6057]' : 'text-[#7f7f7f]'}>
           <span className="mx-[2px] md:mx-1">/</span>
-          {task.estimateMinutes}分
+          {formatMinSec(task.estimateMinutes * 60)}
         </span>
       </span>
       <span className="flex flex-shrink-0 items-center gap-[3px]">
@@ -143,13 +152,13 @@ function RunningMeeting({ task, several }: { task: Task; several: boolean }) {
       <Title>{task.taskName}</Title>
       <span
         className="flex-shrink-0 text-[11px] tabular-nums text-[#ececec] md:text-[12px]"
-        aria-label={`経過 ${formatElapsed(sec)}／予定 ${Math.round(total / 60)}分`}
+        aria-label={`経過 ${formatMinSec(sec)}／予定 ${Math.round(total / 60)}分`}
         title={`${formatJst(task.scheduledStartTime, 'HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}`}
       >
-        {formatElapsed(sec)}
+        {formatMinSec(sec)}
         <span className="text-[#7f7f7f]">
           <span className="mx-[2px] md:mx-1">/</span>
-          {Math.round(total / 60)}分
+          {formatMinSec(Math.round(total / 60) * 60)}
         </span>
       </span>
       <Progress ratio={total > 0 ? sec / total : 0} color={EVENT_TONES.meeting.bar} />
