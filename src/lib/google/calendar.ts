@@ -1,5 +1,6 @@
 import { gfetch, gfetchJson } from './fetcher';
 import type { AuthClient } from './client';
+import { GoogleApiError } from './errors';
 
 const BASE = 'https://www.googleapis.com/calendar/v3/calendars';
 
@@ -57,6 +58,28 @@ export interface CalendarEventPatch {
   colorId?: string;
 }
 
+/** One attendee of an event, as the event's detail view lists them. */
+export interface EventAttendee {
+  /** Display name, or the address when Google has none. */
+  name: string;
+  /** 'accepted' / 'declined' / 'tentative' / 'needsAction'. */
+  responseStatus: string | null;
+  organizer: boolean;
+  self: boolean;
+}
+
+/** What an event's detail view shows beyond title and time (read-only). */
+export interface CalendarEventDetails {
+  /** As Google stores it: plain text, or HTML when written in Google Calendar on the web. */
+  description: string | null;
+  location: string | null;
+  /** The meeting's video link (Google Meet, or another conference's video entry point). */
+  videoUrl: string | null;
+  attendees: EventAttendee[];
+  /** The event in Google Calendar. */
+  htmlLink: string | null;
+}
+
 export interface CalendarClient {
   list(calendarId: string, timeMin: Date, timeMax: Date): Promise<CalendarEvent[]>;
   insert(calendarId: string, input: CalendarEventInput): Promise<CalendarEvent>;
@@ -89,6 +112,55 @@ function toEvent(raw: ApiEvent): CalendarEvent {
     selfResponseStatus: raw.attendees?.find((a) => a.self)?.responseStatus ?? null,
     recurringEventId: raw.recurringEventId ?? null,
     eventType: raw.eventType ?? 'default',
+  };
+}
+
+interface ApiEventDetails {
+  description?: string;
+  location?: string;
+  hangoutLink?: string;
+  conferenceData?: { entryPoints?: Array<{ entryPointType?: string; uri?: string }> };
+  attendees?: Array<{
+    email?: string;
+    displayName?: string;
+    responseStatus?: string;
+    organizer?: boolean;
+    self?: boolean;
+    resource?: boolean;
+  }>;
+  htmlLink?: string;
+  status?: string;
+}
+
+function nonEmpty(value: string | undefined): string | null {
+  const v = value?.trim();
+  return v ? v : null;
+}
+
+/** Only an http(s) address is ever offered as a link. */
+function httpUrl(value: string | undefined): string | null {
+  const v = value?.trim();
+  return v && /^https?:\/\//i.test(v) ? v : null;
+}
+
+export function toEventDetails(raw: ApiEventDetails): CalendarEventDetails {
+  const video =
+    httpUrl(raw.hangoutLink) ??
+    httpUrl(raw.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri);
+  return {
+    description: nonEmpty(raw.description),
+    location: nonEmpty(raw.location),
+    videoUrl: video,
+    attendees: (raw.attendees ?? [])
+      // Meeting rooms are listed as attendees too; the location already names them.
+      .filter((a) => !a.resource && (a.displayName || a.email))
+      .map((a) => ({
+        name: a.displayName || a.email || '',
+        responseStatus: a.responseStatus ?? null,
+        organizer: !!a.organizer,
+        self: !!a.self,
+      })),
+    htmlLink: httpUrl(raw.htmlLink),
   };
 }
 
@@ -139,4 +211,26 @@ export function createCalendarClient(auth: AuthClient): CalendarClient {
       await gfetch(auth, url, { method: 'DELETE' });
     },
   };
+}
+
+/**
+ * One event's detail fields (read-only; nothing is written). null if the
+ * event no longer exists.
+ */
+export async function getEventDetails(
+  auth: AuthClient,
+  calendarId: string,
+  eventId: string,
+): Promise<CalendarEventDetails | null> {
+  const params = new URLSearchParams({
+    fields: 'status,description,location,hangoutLink,conferenceData/entryPoints,attendees,htmlLink',
+  });
+  const url = `${BASE}/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?${params}`;
+  try {
+    const data = await gfetchJson<ApiEventDetails>(auth, url);
+    return data.status === 'cancelled' ? null : toEventDetails(data);
+  } catch (err) {
+    if (err instanceof GoogleApiError && (err.status === 404 || err.status === 410)) return null;
+    throw err;
+  }
 }
