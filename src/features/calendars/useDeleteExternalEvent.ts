@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/useAuth';
+import { assertSingleOccurrence } from './singleOccurrence';
 import { createCalendarClient, type CalendarEvent } from '@/lib/google/calendar';
 import { GoogleApiError } from '@/lib/google/errors';
 import type { Task } from '@/features/tasks/types';
@@ -30,6 +31,7 @@ export function useDeleteExternalEvent() {
         await trashTasklistItem(client, task.calendarEventId);
         return;
       }
+      assertSingleOccurrence(task);
       try {
         await createCalendarClient(client).delete(task.external.calendarId, task.calendarEventId);
       } catch (err) {

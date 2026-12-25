@@ -207,11 +207,18 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
 
   const setCategory = (value: string) => {
     if (editableTask) saveTask({ category: value || null });
-    else meetingCategoryMutation.mutate({ taskId: task.taskId, category: value || null, scope });
+    else {
+      meetingCategoryMutation.mutate({ taskId: task.taskId, category: value || null, scope });
+      // A choice to reach other occurrences counts for this one change only.
+      setScope(MeetingCategoryScope.This);
+    }
   };
   const setCounts = (counts: boolean) => {
     if (editableTask) saveTask({ countsTowardWorkload: counts });
-    else meetingWorkloadMutation.mutate({ taskId: task.taskId, counts, scope });
+    else {
+      meetingWorkloadMutation.mutate({ taskId: task.taskId, counts, scope });
+      setScope(MeetingCategoryScope.This);
+    }
   };
 
   const menuRef = useRef<HTMLDivElement>(null);
@@ -543,7 +550,9 @@ export function TaskDetailPanel({ task, onClose }: TaskDetailPanelProps) {
               {isNotionCalendar(external.calendarId)
                 ? 'Notion の Tasklist を直接変更します（削除は Notion のゴミ箱へ）。工数には計上しません'
                 : external.writable
-                  ? 'Google カレンダーの予定を直接変更します。工数には計上しません'
+                  ? task.recurringEventId
+                    ? 'Google カレンダーの予定を直接変更します（繰り返し予定は、この回だけ）。工数には計上しません'
+                    : 'Google カレンダーの予定を直接変更します。工数には計上しません'
                   : '表示のみ（このカレンダーは編集できません）。工数には計上しません'}
             </Note>
           ) : isMeeting ? (
