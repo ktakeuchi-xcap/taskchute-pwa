@@ -16,11 +16,12 @@ interface NowBarProps {
 }
 
 const CHIP =
-  'relative flex h-[27px] flex-shrink-0 items-center gap-1.5 overflow-hidden rounded-md border border-[#303030] bg-[#262626] pl-2 pr-[3px] text-[12px] text-[#d4d4d4]';
-const PRIMARY_BTN =
-  'h-[21px] flex-shrink-0 rounded-[4px] bg-[#e6e6e6] px-2 text-[11px] font-semibold text-[#191919] hover:bg-white disabled:opacity-60';
-const SECONDARY_BTN =
-  'h-[21px] flex-shrink-0 rounded-[4px] border border-[#3d3d3d] px-2 text-[11px] text-[#d4d4d4] hover:bg-[#333333] disabled:opacity-60';
+  'relative flex h-[27px] flex-shrink-0 items-center gap-1 overflow-hidden md:gap-1.5 rounded-md border border-[#303030] bg-[#262626] pl-2 pr-[3px] text-[12px] text-[#d4d4d4]';
+/** Every action button is the same width, so 終了 and 終了し次へ line up as a pair. */
+const BTN_SIZE =
+  'h-[21px] w-[58px] flex-shrink-0 whitespace-nowrap rounded-[4px] text-center text-[10.5px] md:w-[66px] md:text-[11px]';
+const PRIMARY_BTN = `${BTN_SIZE} bg-[#e6e6e6] font-semibold text-[#191919] hover:bg-white disabled:opacity-60`;
+const SECONDARY_BTN = `${BTN_SIZE} border border-[#3d3d3d] text-[#d4d4d4] hover:bg-[#333333] disabled:opacity-60`;
 
 function Mark({ color }: { color: string }) {
   return (
@@ -92,11 +93,15 @@ function RunningTask({
       <span className="hidden flex-shrink-0 text-[11px] text-[#a3a3a3] md:inline">進行中</span>
       <Title>{task.taskName}</Title>
       <span
-        className="flex-shrink-0 tabular-nums text-[#ececec]"
-        aria-label="経過時間"
+        className="flex-shrink-0 text-[11px] tabular-nums text-[#ececec] md:text-[12px]"
+        aria-label={`経過 ${formatElapsed(sec)}／見積 ${task.estimateMinutes}分`}
         title={`${formatJst(startedAt, 'HH:mm')}開始・見積${task.estimateMinutes}分`}
       >
         {formatElapsed(sec)}
+        <span className={ratio > 1 ? 'text-[#df6057]' : 'text-[#7f7f7f]'}>
+          <span className="mx-[2px] md:mx-1">/</span>
+          {task.estimateMinutes}分
+        </span>
       </span>
       <span className="flex flex-shrink-0 items-center gap-[3px]">
         <button
@@ -116,7 +121,7 @@ function RunningTask({
             aria-label={`終了して次を開始：${next.taskName}`}
             className={PRIMARY_BTN}
           >
-            次へ
+            終了し次へ
           </button>
         ) : null}
       </span>
@@ -136,8 +141,16 @@ function RunningMeeting({ task, several }: { task: Task; several: boolean }) {
       <Mark color={EVENT_TONES.meeting.bar} />
       <span className="hidden flex-shrink-0 text-[11px] text-[#a3a3a3] md:inline">会議中</span>
       <Title>{task.taskName}</Title>
-      <span className="flex-shrink-0 tabular-nums text-[11px] text-[#a3a3a3]">
-        〜{formatJst(task.scheduledEndTime, 'HH:mm')}
+      <span
+        className="flex-shrink-0 text-[11px] tabular-nums text-[#ececec] md:text-[12px]"
+        aria-label={`経過 ${formatElapsed(sec)}／予定 ${Math.round(total / 60)}分`}
+        title={`${formatJst(task.scheduledStartTime, 'HH:mm')}–${formatJst(task.scheduledEndTime, 'HH:mm')}`}
+      >
+        {formatElapsed(sec)}
+        <span className="text-[#7f7f7f]">
+          <span className="mx-[2px] md:mx-1">/</span>
+          {Math.round(total / 60)}分
+        </span>
       </span>
       <Progress ratio={total > 0 ? sec / total : 0} color={EVENT_TONES.meeting.bar} />
     </section>

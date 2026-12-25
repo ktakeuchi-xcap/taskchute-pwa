@@ -38,10 +38,15 @@ export function AppShell({ children }: AppShellProps) {
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
   const [asideEl, setAsideEl] = useState<HTMLElement | null>(null);
+  const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
   const slots = useMemo(
-    () => ({ title: titleEl, actions: actionsEl, aside: asideEl }),
-    [titleEl, actionsEl, asideEl],
+    () => ({ title: titleEl, actions: actionsEl, aside: asideEl, toolbar: toolbarEl }),
+    [titleEl, actionsEl, asideEl, toolbarEl],
   );
+  // 今日: the title sits in the top row's free space left of the buttons, and
+  // the second row holds the view switch / running task / 終了見込み — one row
+  // fewer above the calendar.
+  const compactHeader = currentTab === 'today';
 
   // A background failure would otherwise be silent, so the banner is derived
   // from the shared mutation's error state rather than a local try/catch.
@@ -85,14 +90,25 @@ export function AppShell({ children }: AppShellProps) {
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
           <div className="flex h-10 items-center justify-end pr-1.5">
-            <div ref={setActionsEl} className="flex items-center" />
+            {compactHeader ? (
+              <div className="flex min-w-0 flex-1 flex-col pl-[19px] md:flex-row md:items-baseline md:gap-2.5">
+                <h1 className="flex-shrink-0 text-[17px] font-bold leading-[1.2] tabular-nums tracking-[-0.01em] text-[#d4d4d4] md:text-[20px] md:leading-normal">
+                  <span ref={setTitleEl} />
+                </h1>
+                <p
+                  ref={setAsideEl}
+                  className="min-w-0 truncate text-[10px] leading-[1.3] tabular-nums text-[#7f7f7f] md:leading-normal"
+                />
+              </div>
+            ) : null}
+            <div ref={setActionsEl} className="flex flex-shrink-0 items-center" />
             <button
               type="button"
               onClick={toggleChecklist}
               aria-label={`チェックリスト（未完了${checklistLeft}件）`}
               aria-expanded={checklistOpen}
               title="チェックリスト（L）"
-              className="flex h-11 w-10 items-center justify-center"
+              className="flex h-11 w-10 flex-shrink-0 items-center justify-center"
             >
               <span
                 className={cn(
@@ -114,20 +130,22 @@ export function AppShell({ children }: AppShellProps) {
               disabled={sync.isPending}
               aria-label={syncLabel}
               title={syncLabel}
-              className="flex h-11 w-10 items-center justify-center"
+              className="flex h-11 w-10 flex-shrink-0 items-center justify-center"
             >
               <span className="flex h-[27px] w-7 items-center justify-center rounded-md border border-[#303030] bg-[#262626] text-[#a3a3a3]">
                 <RefreshCw className={cn('h-[13px] w-[13px]', sync.isPending && 'animate-spin')} />
               </span>
             </button>
           </div>
-          <div className="flex items-baseline justify-between gap-2 pb-2 pl-[19px] pr-3">
-            <h1 className="text-[20px] font-bold tabular-nums tracking-[-0.01em] text-[#d4d4d4]">
-              <span ref={setTitleEl} />
-              {currentTab === 'today' ? null : pageTitle}
-            </h1>
-            <p ref={setAsideEl} className="text-[10px] tabular-nums text-[#7f7f7f]" />
-          </div>
+          {compactHeader ? (
+            <div ref={setToolbarEl} className="flex items-center gap-2 pb-2 pl-3 pr-3" />
+          ) : (
+            <div className="flex items-baseline justify-between gap-2 pb-2 pl-[19px] pr-3">
+              <h1 className="text-[20px] font-bold tabular-nums tracking-[-0.01em] text-[#d4d4d4]">
+                {pageTitle}
+              </h1>
+            </div>
+          )}
           {problem ? (
             <div
               role="alert"

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
-import { HeaderActions, HeaderAside, HeaderTitle } from '@/components/HeaderSlot';
+import { HeaderActions, HeaderAside, HeaderTitle, HeaderToolbar } from '@/components/HeaderSlot';
 import { useFillViewportHeight } from '@/hooks/useFillViewportHeight';
 import { useTasks } from '@/features/tasks/hooks/useTasks';
 import {
@@ -249,7 +249,11 @@ export function TodayRoute() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <HeaderTitle>{formatJst(date, 'yyyy M月')}</HeaderTitle>
+      <HeaderTitle>
+        {/* Narrow: the month alone, beside the buttons. */}
+        <span className="md:hidden">{formatJst(date, 'M月')}</span>
+        <span className="hidden md:inline">{formatJst(date, 'yyyy M月')}</span>
+      </HeaderTitle>
       <HeaderActions>
         <CalendarVisibilityMenu />
         <label
@@ -285,24 +289,32 @@ export function TodayRoute() {
       </HeaderActions>
       {todayShown && dayEnd.remainingMinutes > 0 ? (
         <HeaderAside>
-          終了見込み <span className="text-[#d4d4d4]">{formatJst(dayEnd.endsAt, 'HH:mm')}</span>
-          ・残り
-          {dayEnd.remainingMinutes}分
+          {/* Narrow: just the time, to leave room for the running task beside it. */}
+          <span className="hidden md:inline">終了見込み </span>
+          <span className="text-[#d4d4d4]">{formatJst(dayEnd.endsAt, 'HH:mm')}</span>
+          <span className="md:hidden">終了</span>
+          <span className="hidden md:inline">・残り{dayEnd.remainingMinutes}分</span>
         </HeaderAside>
       ) : otherDayEnd ? (
         <HeaderAside>
-          {formatJst(date, 'M/d')} の終了見込み{' '}
+          <span className="hidden md:inline">{formatJst(date, 'M/d')} の終了見込み </span>
           <span className="text-[#d4d4d4]">
             {formatJst(otherDayEnd.endsAt, 'HH:mm')}
             {formatJst(otherDayEnd.endsAt, 'yyyy-MM-dd') !== dayKey ? '（翌日）' : ''}
           </span>
-          ・計{otherDayEnd.remainingMinutes}分
+          <span className="md:hidden">終了</span>
+          <span className="hidden md:inline">・計{otherDayEnd.remainingMinutes}分</span>
         </HeaderAside>
       ) : null}
 
-      {/* 表示の切り替え＋いま進行中のもの（同じ1行。カレンダーに重ねず、高さも増やさない） */}
-      <div className="flex flex-shrink-0 items-center gap-2 px-3 pb-2">
-        <ViewToggle value={todayView} onChange={setTodayView} className="md:w-[320px]" />
+      {/* 表示の切り替え＋いま進行中のもの：ヘッダー2行目（カレンダーに重ねず、行も増やさない） */}
+      <HeaderToolbar>
+        <ViewToggle
+          value={todayView}
+          onChange={setTodayView}
+          iconsOnNarrow
+          className="md:w-[240px]"
+        />
         <NowBar
           currentTasks={todayP.currentTasks}
           currentMeeting={todayP.currentMeeting}
@@ -310,7 +322,7 @@ export function TodayRoute() {
           nextManual={todayP.nextManual}
           allDone={todayP.allDone}
         />
-      </div>
+      </HeaderToolbar>
 
       {tasksQuery.isLoading ? (
         <div className="mx-3 rounded-md border border-dashed border-border p-6 text-center text-[12px] text-muted-foreground">

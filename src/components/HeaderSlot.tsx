@@ -21,3 +21,8 @@ export function HeaderActions({ children }: { children: ReactNode }) {
 export function HeaderAside({ children }: { children: ReactNode }) {
   return <HeaderPortal slot="aside">{children}</HeaderPortal>;
 }
+
+/** The 今日 tab's second header row, left of the aside (view switch, what's running now). */
+export function HeaderToolbar({ children }: { children: ReactNode }) {
+  return <HeaderPortal slot="toolbar">{children}</HeaderPortal>;
+}
